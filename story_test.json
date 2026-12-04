@@ -1,0 +1,19 @@
+{
+  "title": "Chotu aur Billo - test",
+  "style": "high quality 3D animated Indian kids cartoon in the style of Chhota Bheem, vivid bright colors, soft cinematic light, full body visible head to toe, vertical composition, lush green jungle village",
+  "characters": {
+    "chotu": "Chotu, a cheerful 8 year old desi boy, big round eyes, spiky black hair, red kurta, white shalwar, bare feet",
+    "billo": "Billo, a cute mischievous girl cat standing on two legs, orange and white fur, big green eyes, pink bow, small pink dress"
+  },
+  "fallback_images": [
+    "https://ai-thumbnails.s3.amazonaws.com/editor/5a26616b-fbf6-492c-96ce-c08abcb0b3cf/427d46da-0657-4491-82d5-1c07573222e1.jpeg",
+    "https://ai-thumbnails.s3.amazonaws.com/editor/5a26616b-fbf6-492c-96ce-c08abcb0b3cf/da742d91-6e6c-4b71-8d48-d8dae97a0531.jpeg",
+    "https://ai-thumbnails.s3.amazonaws.com/editor/5a26616b-fbf6-492c-96ce-c08abcb0b3cf/5098f381-f135-46ac-9646-1fc5564c3d47.jpeg"
+  ],
+  "scenes": [
+    {"who": "chotu", "chars": ["chotu"], "text": "ہاہاہا! آج امی کی ساری مٹھائی صرف میری ہے!", "visual": "Chotu proudly holds a silver plate of golden laddoo sweets in a jungle clearing"},
+    {"who": "chotu", "chars": ["chotu"], "text": "میں ذرا پانی لے کر آتا ہوں، پھر مزے سے کھاؤں گا۔", "visual": "Chotu turns to walk away with a happy smile, plate of sweets on a stone"},
+    {"who": "billo", "chars": ["billo"], "text": "میاؤں! واہ، کتنی مزے دار مٹھائی ہے! یم یم، سب ختم!", "visual": "Billo the cat sneaks to the stone and happily eats the laddoo sweets, cheeks full"},
+    {"who": "billo", "chars": ["billo", "chotu"], "text": "اب چھوٹو آئے گا تو کیا ہو گا؟ میاؤں!", "visual": "Billo sits next to the empty plate with a guilty grin, Chotu walking back far in the background"}
+  ]
+}
