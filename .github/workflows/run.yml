@@ -32,7 +32,10 @@ jobs:
           pip install -r requirements.txt
 
       - name: Build video
-        run: python pipeline.py "${{ github.event.inputs.story || 'story_test.json' }}"
+        run: |
+          set -o pipefail
+          fc-list | grep -ci "naskh" | sed 's/^/naskh fonts found: /' | tee build.log
+          python pipeline.py "${{ github.event.inputs.story || 'story_test.json' }}" 2>&1 | tee -a build.log
 
       - name: Upload video as artifact
         uses: actions/upload-artifact@v4
@@ -47,4 +50,4 @@ jobs:
         run: |
           gh release create "video-${{ github.run_number }}" out/final.mp4 \
             --title "Video ${{ github.run_number }}" \
-            --notes "Auto-built cartoon video (run ${{ github.run_number }})"
+            --notes-file build.log
