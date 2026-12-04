@@ -27,6 +27,8 @@ VOICES = {
     "billo": ("ur-PK-UzmaNeural", "+32Hz", "+8%"),
     "dadi": ("ur-PK-UzmaNeural", "-14Hz", "-10%"),
     "girl": ("ur-PK-UzmaNeural", "+20Hz", "+4%"),
+    "sher": ("ur-PK-AsadNeural", "-18Hz", "-6%"),
+    "jadugar": ("ur-PK-AsadNeural", "-28Hz", "-10%"),
 }
 
 
@@ -102,7 +104,7 @@ def ass_time(t):
 
 
 def write_ass(path, text, dur, who):
-    color = {"billo": "&H0066E0FF", "dadi": "&H00B0FFB0"}.get(who, "&H00FFFFFF")
+    color = {"billo": "&H0066E0FF", "dadi": "&H00B0FFB0", "sher": "&H0066CCFF", "jadugar": "&H00FF99FF"}.get(who, "&H00FFFFFF")
     fs = int(H * 0.034)
     head = f"""[Script Info]
 ScriptType: v4.00+

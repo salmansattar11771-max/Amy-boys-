@@ -1,0 +1,371 @@
+{
+ "title": "Neela Jharna - Chotu aur Billo",
+ "seed": 21,
+ "style": "high quality 3D animated Indian kids cartoon in the style of Chhota Bheem, vivid bright colors, soft cinematic light, characters shown full body head to toe, vertical composition, lush green jungle and village",
+ "characters": {
+  "chotu": "Chotu, a cheerful 8 year old desi boy, big round eyes, spiky black hair, red kurta, white shalwar, bare feet",
+  "billo": "Billo, a cute mischievous girl cat standing on two legs, orange and white fur, big green eyes, pink bow, small pink dress",
+  "dadi": "Dadi, a kind elderly desi grandmother, white hair in a bun, green saree, round glasses, gentle smile",
+  "sher": "Raja Sher, a big friendly golden lion with a majestic mane and a small gold crown",
+  "jadugar": "Kaala Jadugar, a tall wizard in a dark purple robe and pointed hat, long grey beard, glowing purple staff"
+ },
+ "fallback_images": [
+  "https://ai-thumbnails.s3.amazonaws.com/editor/5a26616b-fbf6-492c-96ce-c08abcb0b3cf/427d46da-0657-4491-82d5-1c07573222e1.jpeg",
+  "https://ai-thumbnails.s3.amazonaws.com/editor/5a26616b-fbf6-492c-96ce-c08abcb0b3cf/da742d91-6e6c-4b71-8d48-d8dae97a0531.jpeg",
+  "https://ai-thumbnails.s3.amazonaws.com/editor/5a26616b-fbf6-492c-96ce-c08abcb0b3cf/5098f381-f135-46ac-9646-1fc5564c3d47.jpeg"
+ ],
+ "scenes": [
+  {
+   "who": "nar",
+   "chars": [],
+   "text": "بہت پرانی بات ہے، سبزہ پور نام کا ایک خوبصورت گاؤں تھا، جو گھنے جنگل کے کنارے آباد تھا۔",
+   "visual": "wide sunrise view of a green Indian village with mud houses beside a dense jungle"
+  },
+  {
+   "who": "nar",
+   "chars": [
+    "chotu",
+    "billo"
+   ],
+   "text": "اس گاؤں میں ایک بہادر اور شرارتی لڑکا رہتا تھا، جس کا نام چھوٹو تھا۔ اس کی سب سے پیاری دوست بلو بلی تھی۔",
+   "visual": "Chotu and Billo standing together smiling in the village lane"
+  },
+  {
+   "who": "chotu",
+   "chars": [
+    "chotu",
+    "billo"
+   ],
+   "text": "بلو! آج میں نے ایک خواب دیکھا کہ ہم دونوں جنگل میں ایک بہت بڑا خزانہ ڈھونڈ رہے ہیں!",
+   "visual": "Chotu excitedly telling Billo, arms wide open, village background"
+  },
+  {
+   "who": "billo",
+   "chars": [
+    "billo",
+    "chotu"
+   ],
+   "text": "میاؤں! خزانہ؟ پہلے میرے لیے دودھ ڈھونڈو، پھر خزانے کی بات کرنا۔",
+   "visual": "Billo the cat with arms crossed, funny sulky face, Chotu laughing"
+  },
+  {
+   "who": "nar",
+   "chars": [
+    "dadi"
+   ],
+   "text": "لیکن اس دن گاؤں میں کچھ عجیب ہوا۔ کنویں کا سارا پانی اچانک سوکھ گیا۔",
+   "visual": "worried villagers gathered around a completely dry village well, cracked ground"
+  },
+  {
+   "who": "dadi",
+   "chars": [
+    "dadi",
+    "chotu"
+   ],
+   "text": "ہائے اللہ! بچو، اب کیا ہو گا؟ پانی کے بغیر نہ کھیت ہرے ہوں گے نہ ہم جی پائیں گے۔",
+   "visual": "Dadi worried with hands on cheeks beside the dry well, Chotu standing next to her"
+  },
+  {
+   "who": "chotu",
+   "chars": [
+    "chotu",
+    "dadi"
+   ],
+   "text": "دادی، پریشان نہ ہوں۔ میں کوئی نہ کوئی راستہ ضرور نکالوں گا۔",
+   "visual": "brave Chotu with a determined face holding Dadi's hands"
+  },
+  {
+   "who": "dadi",
+   "chars": [
+    "dadi",
+    "chotu",
+    "billo"
+   ],
+   "text": "بیٹا، جنگل کے اس پار نیلا جھرنا ہے۔ کہتے ہیں اس کا پانی کبھی نہیں سوکھتا۔ مگر وہاں کالا جادوگر رہتا ہے۔",
+   "visual": "Dadi telling a story to Chotu and Billo, a distant glowing blue waterfall drawn in a thought bubble style glow"
+  },
+  {
+   "who": "billo",
+   "chars": [
+    "billo"
+   ],
+   "text": "جادوگر؟ میاؤں! میری تو دم کھڑی ہو گئی۔",
+   "visual": "Billo the cat terrified, fur and tail standing up, big scared eyes"
+  },
+  {
+   "who": "chotu",
+   "chars": [
+    "chotu",
+    "billo"
+   ],
+   "text": "ڈرو مت بلو۔ دوست ساتھ ہوں تو ہر مشکل آسان ہو جاتی ہے۔ چلو، چلتے ہیں!",
+   "visual": "Chotu pointing forward heroically, Billo beside him, small cloth bag on his shoulder"
+  },
+  {
+   "who": "nar",
+   "chars": [
+    "chotu",
+    "billo"
+   ],
+   "text": "اور یوں چھوٹو اور بلو نے دادی کی دعائیں لیں اور جنگل کی طرف روانہ ہو گئے۔",
+   "visual": "Chotu and Billo walking into a green jungle path, seen from behind, golden light"
+  },
+  {
+   "who": "nar",
+   "chars": [],
+   "text": "جنگل میں آگے ایک چوڑی ندی بہہ رہی تھی، اور اس کے اوپر ایک پرانا لکڑی کا پل تھا۔",
+   "visual": "an old rickety wooden rope bridge over a wide jungle river"
+  },
+  {
+   "who": "billo",
+   "chars": [
+    "billo",
+    "chotu"
+   ],
+   "text": "میں اس پل پر نہیں جاؤں گی! نیچے پانی ہے اور پل ہل رہا ہے! میاؤں!",
+   "visual": "Billo refusing to step on the shaky bridge, frightened, Chotu beside her"
+  },
+  {
+   "who": "chotu",
+   "chars": [
+    "chotu",
+    "billo"
+   ],
+   "text": "بلو، میری پیٹھ پر بیٹھ جاؤ۔ میں تمہیں آرام سے پار کرا دوں گا۔",
+   "visual": "Chotu carrying Billo piggyback across the wooden bridge"
+  },
+  {
+   "who": "nar",
+   "chars": [
+    "chotu",
+    "billo"
+   ],
+   "text": "چھوٹو نے ہمت کر کے پل پار کیا، اور بلو خوشی سے اس کے کندھے پر بیٹھی رہی۔",
+   "visual": "Chotu reaching the other side of the bridge with Billo on his shoulder, relieved smiles"
+  },
+  {
+   "who": "billo",
+   "chars": [
+    "billo",
+    "chotu"
+   ],
+   "text": "واہ چھوٹو! تم تو سچ مچ بہت بہادر ہو۔ اب میں بھی ڈرنا چھوڑ دوں گی۔",
+   "visual": "Billo happily hugging Chotu, thumbs up, jungle clearing"
+  },
+  {
+   "who": "nar",
+   "chars": [
+    "chotu",
+    "billo"
+   ],
+   "text": "ابھی وہ تھوڑا ہی آگے بڑھے تھے کہ اچانک جھاڑیوں سے ایک زور دار دھاڑ سنائی دی۔",
+   "visual": "Chotu and Billo startled, a lion's glowing eyes visible in dark bushes behind them"
+  },
+  {
+   "who": "sher",
+   "chars": [
+    "sher"
+   ],
+   "text": "کون ہو تم؟ میرے جنگل میں بغیر پوچھے کیوں گھس آئے ہو؟",
+   "visual": "Raja Sher stepping out of the bushes, huge and majestic, roaring slightly"
+  },
+  {
+   "who": "chotu",
+   "chars": [
+    "chotu",
+    "sher"
+   ],
+   "text": "راجہ شیر، ہم نیلے جھرنے کی طرف جا رہے ہیں تاکہ اپنے گاؤں کے لیے پانی لا سکیں۔",
+   "visual": "small brave Chotu bowing politely in front of the giant lion"
+  },
+  {
+   "who": "sher",
+   "chars": [
+    "sher"
+   ],
+   "text": "ہاہاہا! پانی؟ جادوگر نے تو جھرنے کو قید کر دیا ہے۔ میرے جنگل کے جانور بھی پیاسے ہیں۔",
+   "visual": "Raja Sher looking sad and tired, thirsty jungle animals like deer and monkeys behind him"
+  },
+  {
+   "who": "billo",
+   "chars": [
+    "billo",
+    "sher",
+    "chotu"
+   ],
+   "text": "تو ہم سب مل کر جادوگر کو ہرائیں گے! میاؤں! آپ ہمارے ساتھ چلیں گے نا؟",
+   "visual": "Billo jumping with excitement asking the lion, Chotu smiling"
+  },
+  {
+   "who": "sher",
+   "chars": [
+    "sher",
+    "chotu",
+    "billo"
+   ],
+   "text": "تم چھوٹے ہو مگر تمہارا دل بڑا ہے۔ ٹھیک ہے، میں تمہارے ساتھ چلتا ہوں۔",
+   "visual": "Raja Sher nodding warmly, lowering his head to Chotu and Billo, friendship"
+  },
+  {
+   "who": "nar",
+   "chars": [
+    "chotu",
+    "billo",
+    "sher"
+   ],
+   "text": "اب تینوں دوست مل کر چل پڑے، اور شام ہوتے ہوتے وہ جادوگر کے اندھیرے قلعے تک پہنچ گئے۔",
+   "visual": "Chotu, Billo and Raja Sher walking toward a dark spooky castle on a hill at dusk"
+  },
+  {
+   "who": "jadugar",
+   "chars": [
+    "jadugar"
+   ],
+   "text": "ہاہاہا! کون ہے جو میرے قلعے کے دروازے پر آیا ہے؟ مجھے ہرانے کی ہمت کس میں ہے؟",
+   "visual": "Kaala Jadugar at the castle gate laughing, purple magic glow around his staff"
+  },
+  {
+   "who": "chotu",
+   "chars": [
+    "chotu",
+    "jadugar"
+   ],
+   "text": "ہم پانی لینے آئے ہیں جادوگر۔ جھرنا سب کا ہے، تم اسے قید نہیں رکھ سکتے!",
+   "visual": "brave Chotu standing firm facing the wizard, fists clenched"
+  },
+  {
+   "who": "jadugar",
+   "chars": [
+    "jadugar"
+   ],
+   "text": "اچھا! تو پہلے میری پہیلی کا جواب دو۔ جو بتا دے، وہ جھرنا لے جائے۔ ورنہ سب پتھر بن جاؤ گے!",
+   "visual": "Kaala Jadugar raising his glowing staff with a sly grin, purple smoke"
+  },
+  {
+   "who": "jadugar",
+   "chars": [
+    "jadugar"
+   ],
+   "text": "پہیلی یہ ہے: جتنا بانٹو اتنی بڑھتی ہے، جتنا چھپاؤ اتنی گھٹتی ہے۔ بتاؤ وہ کیا ہے؟",
+   "visual": "wizard with a glowing floating question mark made of purple light"
+  },
+  {
+   "who": "billo",
+   "chars": [
+    "billo",
+    "chotu",
+    "sher"
+   ],
+   "text": "کیا وہ مٹھائی ہے؟ میاؤں! نہیں نہیں، مٹھائی تو بانٹنے سے ختم ہو جاتی ہے۔",
+   "visual": "Billo thinking hard with paw on chin, funny confused face, Chotu and lion beside her"
+  },
+  {
+   "who": "sher",
+   "chars": [
+    "sher",
+    "chotu"
+   ],
+   "text": "شاید وہ طاقت ہے؟ نہیں، طاقت بانٹو تو بٹ جاتی ہے۔ مجھے سمجھ نہیں آ رہا۔",
+   "visual": "Raja Sher scratching his mane, puzzled, Chotu thinking next to him"
+  },
+  {
+   "who": "chotu",
+   "chars": [
+    "chotu",
+    "billo",
+    "sher"
+   ],
+   "text": "مجھے معلوم ہے! وہ خوشی ہے! خوشی بانٹنے سے بڑھتی ہے اور چھپانے سے گھٹ جاتی ہے!",
+   "visual": "Chotu with a bright idea, glowing lightbulb of golden light above him, friends amazed"
+  },
+  {
+   "who": "nar",
+   "chars": [
+    "jadugar"
+   ],
+   "text": "جادوگر کا چہرہ پیلا پڑ گیا۔ پہیلی کا جواب بالکل ٹھیک تھا، اور اس کا جادو ٹوٹنے لگا۔",
+   "visual": "the wizard shocked as cracks of golden light break his purple magic and castle walls"
+  },
+  {
+   "who": "jadugar",
+   "chars": [
+    "jadugar"
+   ],
+   "text": "نہیں! یہ نہیں ہو سکتا! میں نے تو کبھی کسی کے ساتھ کچھ بانٹا ہی نہیں تھا۔",
+   "visual": "Kaala Jadugar sadly kneeling in the dark castle hall, staff dimmed, lonely"
+  },
+  {
+   "who": "chotu",
+   "chars": [
+    "chotu",
+    "jadugar",
+    "billo",
+    "sher"
+   ],
+   "text": "جادوگر، اسی لیے تم اکیلے ہو۔ آؤ، ہمارے ساتھ مل جاؤ، تمہیں بھی دوست مل جائیں گے۔",
+   "visual": "Chotu kindly offering his hand to the wizard, Billo and the lion smiling behind"
+  },
+  {
+   "who": "nar",
+   "chars": [
+    "jadugar"
+   ],
+   "text": "یہ سن کر جادوگر کی آنکھوں میں آنسو آ گئے، اور اس نے جھرنے کو آزاد کر دیا۔",
+   "visual": "the wizard with tears of joy releasing a magical glowing blue waterfall that bursts free and flows"
+  },
+  {
+   "who": "nar",
+   "chars": [],
+   "text": "نیلے جھرنے کا ٹھنڈا میٹھا پانی بہتا ہوا ندی کے راستے سیدھا سبزہ پور کے کنویں تک پہنچ گیا۔",
+   "visual": "clear blue water flowing into the village well, villagers cheering and splashing, sunrise"
+  },
+  {
+   "who": "dadi",
+   "chars": [
+    "dadi",
+    "chotu",
+    "billo"
+   ],
+   "text": "شاباش میرے بچو! تم نے پورے گاؤں کو بچا لیا۔ آج مٹھائی کی دعوت میری طرف سے!",
+   "visual": "Dadi hugging Chotu and Billo proudly, a village feast table with sweets behind them"
+  },
+  {
+   "who": "billo",
+   "chars": [
+    "billo"
+   ],
+   "text": "مٹھائی! میاؤں! اب تو میں سچ مچ سب سے پہلے کھاؤں گی!",
+   "visual": "Billo with sparkling eyes grabbing a plate full of laddoo sweets, drooling happily"
+  },
+  {
+   "who": "chotu",
+   "chars": [
+    "chotu",
+    "billo"
+   ],
+   "text": "بلو، پہلے سب کو بانٹو! یاد ہے نا، بانٹنے سے خوشی بڑھتی ہے!",
+   "visual": "Chotu smiling and gently stopping Billo, sharing sweets with village kids"
+  },
+  {
+   "who": "nar",
+   "chars": [
+    "chotu",
+    "billo",
+    "sher",
+    "jadugar",
+    "dadi"
+   ],
+   "text": "اور یوں سب نے مل کر مٹھائی کھائی، جادوگر بھی ان کے ساتھ ہنس رہا تھا۔ ہمیں یہ سبق ملتا ہے کہ دوستی، ہمت اور بانٹنے سے ہر مشکل آسان ہو جاتی ہے۔",
+   "visual": "big happy group scene, Chotu, Billo, the lion, the former wizard and Dadi laughing together at the village feast, colorful festival lights"
+  },
+  {
+   "who": "nar",
+   "chars": [
+    "chotu",
+    "billo"
+   ],
+   "text": "تو دوستو، یہ تھی چھوٹو اور بلو کی پہلی بڑی مہم۔ اگلی کہانی میں پھر ملیں گے، اللہ حافظ!",
+   "visual": "Chotu and Billo waving goodbye at sunset with the village behind them, warm golden light"
+  }
+ ]
+}
