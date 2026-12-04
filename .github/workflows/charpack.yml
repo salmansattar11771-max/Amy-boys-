@@ -13,8 +13,13 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install requests pillow "rembg[cpu]" onnxruntime
-      - run: python charpack.py 2>&1 | tee chars/build.log
+      - name: Build character pack
+        run: |
+          mkdir -p chars
+          set -o pipefail
+          python charpack.py 2>&1 | tee chars/build.log
       - name: Commit results
+        if: always()
         run: |
           git config user.name "cartoon-bot"; git config user.email "bot@example.com"
           git add chars
