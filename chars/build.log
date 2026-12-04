@@ -1,0 +1,35 @@
+chotu flux 11 True
+chotu flux 22 True
+chotu flux 33 True
+chotu kontext 5 False
+chotu kontext 6 False
+billo flux 11 True
+billo flux 22 True
+billo flux 33 False
+billo kontext 5 False
+billo kontext 6 False
+dadi flux 11 True
+dadi flux 22 True
+dadi flux 33 True
+sher flux 11 True
+sher flux 22 True
+sher flux 33 True
+jadugar flux 11 True
+jadugar flux 22 True
+jadugar flux 33 True
+Downloading data from 'https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-anime.onnx' to file '/home/runner/.rembg/models/isnet-anime/isnet-anime.onnx'.
+  0%|                                               | 0.00/176M [00:00<?, ?B/s] 10%|███▉                                   | 17.6M/176M [00:00<00:00, 176MB/s] 21%|████████                               | 36.3M/176M [00:00<00:00, 182MB/s] 31%|████████████▏                          | 55.1M/176M [00:00<00:00, 185MB/s] 42%|████████████████▍                      | 74.0M/176M [00:00<00:00, 187MB/s] 53%|████████████████████▋                  | 93.1M/176M [00:00<00:00, 188MB/s] 64%|█████████████████████████▍              | 112M/176M [00:00<00:00, 185MB/s] 74%|█████████████████████████████▋          | 130M/176M [00:00<00:00, 184MB/s] 85%|█████████████████████████████████▉      | 149M/176M [00:00<00:00, 185MB/s] 96%|██████████████████████████████████████▏ | 168M/176M [00:00<00:00, 187MB/s]  0%|                                               | 0.00/176M [00:00<?, ?B/s]100%|███████████████████████████████████████| 176M/176M [00:00<00:00, 1.38TB/s]
+cut billo_flux11.jpg (627, 883)
+cut billo_flux22.jpg (627, 883)
+cut chotu_flux11.jpg (627, 883)
+cut chotu_flux22.jpg (502, 871)
+cut chotu_flux33.jpg (627, 883)
+cut dadi_flux11.jpg (627, 883)
+cut dadi_flux22.jpg (426, 867)
+cut dadi_flux33.jpg (627, 883)
+cut jadugar_flux11.jpg (627, 883)
+cut jadugar_flux22.jpg (508, 860)
+cut jadugar_flux33.jpg (565, 862)
+cut sher_flux11.jpg (519, 869)
+cut sher_flux22.jpg (627, 883)
+cut sher_flux33.jpg (615, 883)

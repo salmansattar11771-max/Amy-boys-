@@ -1,0 +1,14 @@
+billo_flux11.png
+billo_flux22.png
+chotu_flux11.png
+chotu_flux22.png
+chotu_flux33.png
+dadi_flux11.png
+dadi_flux22.png
+dadi_flux33.png
+jadugar_flux11.png
+jadugar_flux22.png
+jadugar_flux33.png
+sher_flux11.png
+sher_flux22.png
+sher_flux33.png
