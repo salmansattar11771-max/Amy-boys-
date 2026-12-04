@@ -318,12 +318,18 @@ def boing():
     return (np.sin(2 * np.pi * (300 + 500 * np.sin(t * 22) * np.exp(-t * 5)) * t) * np.exp(-t * 6) * .6).astype(np.float32)
 
 
+def mx(*arrs):
+    n = max(len(a) for a in arrs); out = np.zeros(n, dtype=np.float32)
+    for a in arrs: out[:len(a)] += a
+    return out
+
+
 SFX = {
     "whoosh": whoosh, "boing": boing, "thud": lambda: thump(60, .25, 1.0),
-    "punch": lambda: thump(120, .1, .9) + noise(.1, .03, .5), "pot": lambda: noise(.5, .12, .8) + thump(300, .2, .4),
-    "crash": lambda: noise(1.1, .3, .9) + thump(55, .6, 1.0), "chop": lambda: pluck(900, .12, .7, 40, 0.8) + thump(200, .08, .6),
+    "punch": lambda: mx(thump(120, .1, .9), noise(.1, .03, .5)), "pot": lambda: mx(noise(.5, .12, .8), thump(300, .2, .4)),
+    "crash": lambda: mx(noise(1.1, .3, .9), thump(55, .6, 1.0)), "chop": lambda: mx(pluck(900, .12, .7, 40, 0.8), thump(200, .08, .6)),
     "pop": lambda: pluck(700, .15, .6, 30, .5),
-    "sparkle": lambda: sum(pluck(1200 * 2 ** (k / 6), .5, .25, 6, .3) for k in range(5)),
+    "sparkle": lambda: mx(*[pluck(1200 * 2 ** (k / 6), .5, .25, 6, .3) for k in range(5)]),
 }
 sfx_track = np.zeros_like(voice_track)
 for s, sp in zip(shots, SCRIPT):
