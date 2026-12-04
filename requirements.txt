@@ -1,2 +1,5 @@
 edge-tts>=6.1.12
 requests>=2.31
+cairosvg>=2.7
+numpy>=1.26
+pillow>=10
