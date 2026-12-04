@@ -1,0 +1,31 @@
+name: Build episode
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libcairo2
+          pip install -r requirements.txt
+      - name: Build episode
+        run: |
+          set -o pipefail
+          mkdir -p out
+          python episode.py 2>&1 | tee out/build.log
+      - name: Publish release
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "episode-${{ github.run_number }}" out/episode_reel.mp4 out/episode_16x9.mp4 out/frame*.jpg \
+            --title "Episode ${{ github.run_number }}" --notes-file out/build.log || gh release create "epfail-${{ github.run_number }}" out/build.log --notes "failed"
