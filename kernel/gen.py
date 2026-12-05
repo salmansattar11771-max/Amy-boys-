@@ -1,11 +1,15 @@
 """Kaggle GPU job: FLUX.1-schnell (4-bit) images -> LTX-Video image-to-video clips. Always writes outputs + log."""
-import gc, json, os, subprocess, sys, time, traceback
+import gc, json, os, subprocess, sys, time, traceback, urllib.request
+try:
+    urllib.request.urlopen("https://huggingface.co", timeout=15); print("INTERNET OK", flush=True)
+except Exception as e:
+    print("NO INTERNET:", repr(e), flush=True); sys.exit(3)
 def sh(c): print("$", c, flush=True); subprocess.run(c, shell=True, check=False)
 sh("pip install -q -U diffusers transformers accelerate bitsandbytes sentencepiece protobuf imageio imageio-ffmpeg 2>&1 | tail -2")
 import torch
 from PIL import Image
 OUT = "/kaggle/working"; os.makedirs(f"{OUT}/images", exist_ok=True); os.makedirs(f"{OUT}/clips", exist_ok=True)
-story = json.load(open("story_real.json"))
+story = json.loads(STORY_JSON)
 ch = story["characters"]
 def prompt(sc):
     p = sc["image"]

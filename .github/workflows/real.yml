@@ -30,7 +30,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p out k && cp kernel/gen.py k/ && cp story_real.json k/
+          mkdir -p out k
+          python - <<'PY2'
+          s = open("story_real.json", encoding="utf-8").read()
+          g = open("kernel/gen.py", encoding="utf-8").read()
+          open("k/gen.py", "w", encoding="utf-8").write("STORY_JSON = " + repr(s) + "\n" + g)
+          PY2
           python - <<'PY'
           import json, os
           u = os.environ["KAGGLE_USERNAME"]
