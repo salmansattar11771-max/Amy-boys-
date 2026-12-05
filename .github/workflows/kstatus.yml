@@ -1,0 +1,20 @@
+name: Kaggle status
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+    steps:
+      - run: pip install -q kaggle
+      - name: Status
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          { date -u; kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" 2>&1; kaggle kernels list --mine -s real-reel-gen 2>&1 | head -5; } > st.txt
+          cat st.txt
+          gh release create "kstatus-${{ github.run_number }}" --title "Kaggle status" --notes-file st.txt
