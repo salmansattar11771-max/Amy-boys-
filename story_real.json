@@ -1,0 +1,23 @@
+{
+ "title": "Billo aur Chotu ki Mithai",
+ "style": "photorealistic cinematic photograph, shot on 35mm lens, natural golden-hour light, shallow depth of field, ultra detailed, realistic skin and fur, vertical 9:16, Pakistani village lane",
+ "characters": {
+  "chotu": "an 8 year old Pakistani boy with short black hair, big expressive brown eyes, red kurta and white shalwar",
+  "billo": "a mischievous orange tabby cat with white paws and green eyes, wearing a small pink ribbon bow",
+  "dadi": "a kind elderly Pakistani grandmother with white hair, round glasses and a green shawl"
+ },
+ "scenes": [
+  {"chars":["chotu"], "image":"{chotu} holding an open box of golden laddoo sweets, proud smile, village lane at sunrise", "motion":"slow cinematic push-in, the boy smiles and looks at the sweets", "text":"کیا آپ جانتے ہیں؟ ایک چھوٹی سی بلی نے پورے گاؤں کو کیسے ہنسایا؟"},
+  {"chars":["billo"], "image":"{billo} sitting on a mud wall staring hungrily, close-up, soft background", "motion":"the cat's eyes widen, ears twitch, tail swishes", "text":"یہ ہے بلو، گاؤں کی سب سے شرارتی بلی۔"},
+  {"chars":["chotu"], "image":"{chotu} placing the box of laddoo on a wooden stool and walking away toward a water pot", "motion":"the boy walks away from camera, leaving the box on the stool", "text":"چھوٹو نے مٹھائی کا ڈبہ رکھا اور پانی لینے چلا گیا۔"},
+  {"chars":["billo"], "image":"{billo} sneaking toward the box of laddoo on the stool, one paw raised, low angle", "motion":"the cat tiptoes closer and reaches a paw toward the box", "text":"بلو نے موقع دیکھا، اور چپکے سے ڈبے کی طرف بڑھی۔"},
+  {"chars":["billo"], "image":"{billo} with cheeks stuffed and sweet crumbs on whiskers, happily eating a laddoo, funny close-up", "motion":"the cat chews happily, crumbs falling", "text":"ایک، دو، تین لڈو، سب غائب!"},
+  {"chars":["chotu"], "image":"{chotu} shocked with open mouth looking at an empty sweets box, wide shot, village lane", "motion":"the boy's jaw drops, he lifts the empty box", "text":"چھوٹو واپس آیا تو ڈبہ خالی تھا!"},
+  {"chars":["chotu","billo"], "image":"{chotu} pointing angrily at {billo} who sits innocently with a sweet crumb on her nose", "motion":"the boy points, the cat tilts her head innocently", "text":"کیا تم نے کھائی؟ بلو نے معصوم سی شکل بنا لی۔"},
+  {"chars":["chotu","billo"], "image":"{billo} running fast down a village lane chased by {chotu}, dynamic motion, villagers laughing in background", "motion":"fast chase, the cat runs and the boy runs after her", "text":"پھر شروع ہوئی گاؤں کی سب سے مزے دار دوڑ!"},
+  {"chars":["billo","dadi"], "image":"{billo} jumping into the lap of {dadi} who sits on a charpai, warm light", "motion":"the cat leaps into the grandmother's lap, she smiles", "text":"بلو سیدھی دادی کی گود میں جا چھپی۔"},
+  {"chars":["dadi","chotu"], "image":"{dadi} holding a plate of golden laddoo toward {chotu}, gentle smile, courtyard", "motion":"the grandmother offers the plate and gestures kindly", "text":"دادی بولیں: لڑو نہیں، مل کر کھاؤ!"},
+  {"chars":["chotu","billo"], "image":"{chotu} sharing a laddoo with {billo} sitting together on a charpai, both happy, golden hour", "motion":"the boy feeds the cat a piece and laughs", "text":"اور یوں دونوں نے مل کر مٹھائی کھائی۔"},
+  {"chars":["chotu","billo","dadi"], "image":"{chotu}, {billo} and {dadi} together smiling at the camera in a sunlit courtyard, warm family moment", "motion":"slow pull-back, everyone smiles and waves", "text":"بانٹنے سے خوشی بڑھتی ہے۔ ایسی اور کہانیوں کے لیے فالو کریں!"}
+ ]
+}

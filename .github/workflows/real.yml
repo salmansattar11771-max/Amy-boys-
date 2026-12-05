@@ -1,0 +1,58 @@
+name: Real reel (Kaggle GPU)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q kaggle edge-tts numpy
+      - name: Push Kaggle GPU job
+        run: |
+          mkdir -p k && cp kernel/gen.py k/ && cp story_real.json k/
+          python - <<'PY'
+          import json, os
+          u = os.environ["KAGGLE_USERNAME"]
+          json.dump({"id": f"{u}/real-reel-gen", "title": "real reel gen", "code_file": "gen.py", "language": "python",
+                     "kernel_type": "script", "is_private": "true", "enable_gpu": "true", "enable_internet": "true",
+                     "dataset_sources": [], "competition_sources": [], "kernel_sources": []}, open("k/kernel-metadata.json", "w"))
+          PY
+          kaggle kernels push -p k
+      - name: Wait for Kaggle
+        run: |
+          ID="$KAGGLE_USERNAME/real-reel-gen"
+          for i in $(seq 1 300); do
+            sleep 60
+            S=$(kaggle kernels status "$ID" 2>&1 | tail -1); echo "$i $S"
+            case "$S" in *COMPLETE*|*ERROR*|*CANCEL*) break;; esac
+          done
+      - name: Download Kaggle output
+        if: always()
+        run: |
+          mkdir -p kout && kaggle kernels output "$KAGGLE_USERNAME/real-reel-gen" -p kout || true
+          ls -R kout | head -60
+      - name: Assemble video
+        run: |
+          set -o pipefail; mkdir -p out
+          python assemble.py kout 2>&1 | tee out/build.log
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          { echo "=== assemble ==="; tail -5 out/build.log 2>/dev/null; echo "=== kaggle log (tail) ==="; tail -c 4000 kout/*.log 2>/dev/null; echo; ls kout/images kout/clips 2>/dev/null; } > out/notes.txt
+          gh release create "real-${{ github.run_number }}" out/final_real.mp4 $(ls kout/images/s0[0-2].png 2>/dev/null) \
+            --title "Real ${{ github.run_number }}" --notes-file out/notes.txt \
+            || gh release create "realfail-${{ github.run_number }}" --notes-file out/notes.txt --title "Real failed ${{ github.run_number }}"
