@@ -21,7 +21,7 @@ jobs:
           pip install -q kaggle edge-tts numpy
       - name: Push Kaggle GPU job
         run: |
-          mkdir -p k && cp kernel/gen.py k/ && cp story_real.json k/
+          mkdir -p out k && cp kernel/gen.py k/ && cp story_real.json k/
           python - <<'PY'
           import json, os
           u = os.environ["KAGGLE_USERNAME"]
@@ -29,7 +29,9 @@ jobs:
                      "kernel_type": "script", "is_private": "true", "enable_gpu": "true", "enable_internet": "true",
                      "dataset_sources": [], "competition_sources": [], "kernel_sources": []}, open("k/kernel-metadata.json", "w"))
           PY
-          kaggle kernels push -p k
+          kaggle --version 2>&1 | tee out/push.log
+          echo "user length: ${#KAGGLE_USERNAME} key length: ${#KAGGLE_KEY}" | tee -a out/push.log
+          kaggle kernels push -p k 2>&1 | tee -a out/push.log
       - name: Wait for Kaggle
         run: |
           ID="$KAGGLE_USERNAME/real-reel-gen"
@@ -52,7 +54,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          { echo "=== assemble ==="; tail -5 out/build.log 2>/dev/null; echo "=== kaggle log (tail) ==="; tail -c 4000 kout/*.log 2>/dev/null; echo; ls kout/images kout/clips 2>/dev/null; } > out/notes.txt
+          mkdir -p out
+          { echo "=== push ==="; cat out/push.log 2>/dev/null; echo "=== assemble ==="; tail -5 out/build.log 2>/dev/null; echo "=== kaggle log (tail) ==="; tail -c 4000 kout/*.log 2>/dev/null; echo; ls kout/images kout/clips 2>/dev/null; } > out/notes.txt
           gh release create "real-${{ github.run_number }}" out/final_real.mp4 $(ls kout/images/s0[0-2].png 2>/dev/null) \
             --title "Real ${{ github.run_number }}" --notes-file out/notes.txt \
             || gh release create "realfail-${{ github.run_number }}" --notes-file out/notes.txt --title "Real failed ${{ github.run_number }}"
