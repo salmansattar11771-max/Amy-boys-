@@ -19,6 +19,12 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           pip install -q kaggle edge-tts numpy
+      - name: Clean Kaggle secrets (strip stray spaces/newlines)
+        run: |
+          U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')
+          echo "::add-mask::$K"
+          echo "KAGGLE_USERNAME=$U" >> "$GITHUB_ENV"; echo "KAGGLE_KEY=$K" >> "$GITHUB_ENV"
+          echo "cleaned: user length ${#U}, key length ${#K}"
       - name: Push Kaggle GPU job
         run: |
           mkdir -p out k && cp kernel/gen.py k/ && cp story_real.json k/
@@ -38,7 +44,7 @@ jobs:
           for i in $(seq 1 300); do
             sleep 60
             S=$(kaggle kernels status "$ID" 2>&1 | tail -1); echo "$i $S"
-            case "$S" in *COMPLETE*|*ERROR*|*CANCEL*) break;; esac
+            case "$S" in *COMPLETE*|*ERROR*|*CANCEL*|*Cannot\ access*|*Authentication*) break;; esac
           done
       - name: Download Kaggle output
         if: always()

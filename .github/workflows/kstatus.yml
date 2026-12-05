@@ -11,6 +11,12 @@ jobs:
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
     steps:
       - run: pip install -q kaggle
+      - name: Clean Kaggle secrets (strip stray spaces/newlines)
+        run: |
+          U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')
+          echo "::add-mask::$K"
+          echo "KAGGLE_USERNAME=$U" >> "$GITHUB_ENV"; echo "KAGGLE_KEY=$K" >> "$GITHUB_ENV"
+          echo "cleaned: user length ${#U}, key length ${#K}"
       - name: Status
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
