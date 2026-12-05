@@ -16,12 +16,13 @@ jobs:
           U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')
           echo "::add-mask::$K"
           echo "KAGGLE_USERNAME=$U" >> "$GITHUB_ENV"; echo "KAGGLE_KEY=$K" >> "$GITHUB_ENV"
-          echo "cleaned: user length ${#U}, key length ${#K}"
+          case "$K" in KGAT_*) echo "KAGGLE_API_TOKEN=$K" >> "$GITHUB_ENV";; esac
+          echo "cleaned: user=$U key length=${#K} key starts with: ${K:0:5}" | tee out-clean.txt
       - name: Status
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          { date -u; kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" 2>&1 || true; kaggle kernels list --mine -s real-reel-gen 2>&1 | head -5 || true; } > st.txt
+          { date -u; cat out-clean.txt; kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" 2>&1 || true; kaggle kernels list --mine -s real-reel-gen 2>&1 | head -5 || true; } > st.txt
           cat st.txt
           gh release create "kstatus-${{ github.run_number }}" --repo "${{ github.repository }}" --title "Kaggle status" --notes-file st.txt

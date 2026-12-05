@@ -24,7 +24,8 @@ jobs:
           U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')
           echo "::add-mask::$K"
           echo "KAGGLE_USERNAME=$U" >> "$GITHUB_ENV"; echo "KAGGLE_KEY=$K" >> "$GITHUB_ENV"
-          echo "cleaned: user length ${#U}, key length ${#K}"
+          case "$K" in KGAT_*) echo "KAGGLE_API_TOKEN=$K" >> "$GITHUB_ENV";; esac
+          echo "cleaned: user=$U key length=${#K} key starts with: ${K:0:5}" | tee out-clean.txt
       - name: Push Kaggle GPU job
         run: |
           mkdir -p out k && cp kernel/gen.py k/ && cp story_real.json k/
