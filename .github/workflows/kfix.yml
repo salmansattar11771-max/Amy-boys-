@@ -1,0 +1,32 @@
+name: Kaggle clean-up
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  f:
+    runs-on: ubuntu-latest
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - run: pip install -q kaggle six python-slugify
+      - name: Clean secrets
+        run: |
+          U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')
+          echo "::add-mask::$K"; echo "KAGGLE_USERNAME=$U" >> "$GITHUB_ENV"; echo "KAGGLE_KEY=$K" >> "$GITHUB_ENV"
+          case "$K" in KGAT_*) echo "KAGGLE_API_TOKEN=$K" >> "$GITHUB_ENV";; esac
+      - name: Fix
+        run: |
+          set +e
+          { date -u
+            echo "--- kernels help ---"; kaggle kernels --help 2>&1 | head -30
+            echo "--- status before ---"; kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" 2>&1
+            echo "--- delete ---"; kaggle kernels delete "$KAGGLE_USERNAME/real-reel-gen" -y 2>&1
+            sleep 20
+            echo "--- status after ---"; kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" 2>&1
+            echo "--- my kernels ---"; kaggle kernels list --mine 2>&1 | head -10
+          } > f.txt 2>&1
+          cat f.txt
+          gh release create "kfix-${{ github.run_number }}" --repo "${{ github.repository }}" --title "Kaggle fix" --notes-file f.txt
