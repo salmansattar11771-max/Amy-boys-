@@ -1,0 +1,26 @@
+name: Kaggle output
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  o:
+    runs-on: ubuntu-latest
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - run: pip install -q kaggle six python-slugify
+      - name: Clean secrets
+        run: |
+          U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')
+          echo "::add-mask::$K"; echo "KAGGLE_USERNAME=$U" >> "$GITHUB_ENV"; echo "KAGGLE_KEY=$K" >> "$GITHUB_ENV"
+          case "$K" in KGAT_*) echo "KAGGLE_API_TOKEN=$K" >> "$GITHUB_ENV";; esac
+      - name: Fetch
+        run: |
+          set +e
+          mkdir -p kout
+          { date -u; kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" 2>&1; kaggle kernels output "$KAGGLE_USERNAME/real-reel-gen" -p kout 2>&1 | tail -5; echo "--- files ---"; find kout -type f | head -50; echo "--- log tail ---"; for f in kout/*.log; do tail -c 3500 "$f"; done; } > o.txt 2>&1
+          cat o.txt
+          gh release create "kout-${{ github.run_number }}" --repo "${{ github.repository }}" --title "Kaggle output" --notes-file o.txt $(ls kout/images/s0[0-1].png 2>/dev/null)
