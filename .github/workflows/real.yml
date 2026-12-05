@@ -55,6 +55,7 @@ jobs:
           for i in $(seq 1 300); do
             sleep 60
             S=$(kaggle kernels status "$ID" 2>&1 | tail -1); echo "$i $S"
+            if [ "$i" -lt 4 ]; then continue; fi
             case "$S" in *COMPLETE*|*ERROR*|*CANCEL*|*Cannot\ access*|*Authentication*) break;; esac
           done
       - name: Download Kaggle output
