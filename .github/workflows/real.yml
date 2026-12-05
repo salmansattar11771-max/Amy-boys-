@@ -18,7 +18,7 @@ jobs:
       - name: Install
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          pip install -q kaggle edge-tts numpy
+          pip install -q kaggle six python-slugify edge-tts numpy
       - name: Clean Kaggle secrets (strip stray spaces/newlines)
         run: |
           U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')

@@ -10,7 +10,7 @@ jobs:
       KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
     steps:
-      - run: pip install -q kaggle
+      - run: pip install -q kaggle six python-slugify
       - name: Clean Kaggle secrets (strip stray spaces/newlines)
         run: |
           U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')
