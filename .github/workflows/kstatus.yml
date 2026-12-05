@@ -17,4 +17,4 @@ jobs:
         run: |
           { date -u; kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" 2>&1; kaggle kernels list --mine -s real-reel-gen 2>&1 | head -5; } > st.txt
           cat st.txt
-          gh release create "kstatus-${{ github.run_number }}" --title "Kaggle status" --notes-file st.txt
+          gh release create "kstatus-${{ github.run_number }}" --repo "${{ github.repository }}" --title "Kaggle status" --notes-file st.txt
