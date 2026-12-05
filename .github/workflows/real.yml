@@ -27,6 +27,8 @@ jobs:
           case "$K" in KGAT_*) echo "KAGGLE_API_TOKEN=$K" >> "$GITHUB_ENV";; esac
           echo "cleaned: user=$U key length=${#K} key starts with: ${K:0:5}" | tee out-clean.txt
       - name: Push Kaggle GPU job
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p out k && cp kernel/gen.py k/ && cp story_real.json k/
           python - <<'PY'
@@ -38,7 +40,10 @@ jobs:
           PY
           kaggle --version 2>&1 | tee out/push.log
           echo "user length: ${#KAGGLE_USERNAME} key length: ${#KAGGLE_KEY}" | tee -a out/push.log
+          set +e
           kaggle kernels push -p k 2>&1 | tee -a out/push.log
+          echo "push exit code: ${PIPESTATUS[0]}" | tee -a out/push.log
+          gh release create "kpush-${{ github.run_number }}" --repo "${{ github.repository }}" --title "Kaggle push log" --notes-file out/push.log || true
       - name: Wait for Kaggle
         run: |
           ID="$KAGGLE_USERNAME/real-reel-gen"
