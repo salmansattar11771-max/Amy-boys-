@@ -40,7 +40,7 @@ jobs:
           import json, os
           u = os.environ["KAGGLE_USERNAME"]
           json.dump({"id": f"{u}/real-reel-gen", "title": "real reel gen", "code_file": "gen.py", "language": "python",
-                     "kernel_type": "script", "is_private": "true", "enable_gpu": "true", "enable_internet": "true",
+                     "kernel_type": "script", "is_private": "true", "enable_gpu": "true", "enable_internet": "true", "machine_shape": "NvidiaTeslaT4",
                      "dataset_sources": [], "competition_sources": [], "kernel_sources": []}, open("k/kernel-metadata.json", "w"))
           PY
           kaggle --version 2>&1 | tee out/push.log
