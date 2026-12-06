@@ -16,23 +16,27 @@ def prompt(sc):
     for k, v in ch.items(): p = p.replace("{" + k + "}", v)
     return f'{story["style"]}. {p}'
 print("GPU:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "none", flush=True)
-# ---------------- Stage A: images
+# ---------------- Stage A: images (open, no-token model: RealVisXL = photoreal SDXL)
+def prompt(sc):
+    p = sc["image"]
+    for k, v in ch.items(): p = p.replace("{" + k + "}", v)
+    return p + ", photorealistic, cinematic photo, natural light, 35mm, sharp detail"
 try:
-    from diffusers import FluxPipeline, FluxTransformer2DModel, BitsAndBytesConfig as DBnB
-    from transformers import T5EncoderModel, BitsAndBytesConfig as TBnB
-    rid = "black-forest-labs/FLUX.1-schnell"
-    tr = FluxTransformer2DModel.from_pretrained(rid, subfolder="transformer", torch_dtype=torch.float16,
-        quantization_config=DBnB(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16))
-    t5 = T5EncoderModel.from_pretrained(rid, subfolder="text_encoder_2", torch_dtype=torch.float16,
-        quantization_config=TBnB(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16))
-    pipe = FluxPipeline.from_pretrained(rid, transformer=tr, text_encoder_2=t5, torch_dtype=torch.float16)
+    from diffusers import StableDiffusionXLPipeline, AutoencoderKL
+    vae = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=torch.float16)
+    try:
+        pipe = StableDiffusionXLPipeline.from_pretrained("SG161222/RealVisXL_V5.0", vae=vae, torch_dtype=torch.float16, use_safetensors=True, variant="fp16")
+    except Exception:
+        traceback.print_exc()
+        pipe = StableDiffusionXLPipeline.from_pretrained("SG161222/RealVisXL_V5.0", vae=vae, torch_dtype=torch.float16, use_safetensors=True)
     pipe.enable_model_cpu_offload()
     for i, sc in enumerate(story["scenes"]):
         t = time.time()
         g = torch.Generator("cpu").manual_seed(100 + i)
-        img = pipe(prompt(sc), width=736, height=1280, num_inference_steps=4, guidance_scale=0.0, max_sequence_length=256, generator=g).images[0]
+        img = pipe(prompt=prompt(sc), negative_prompt="cartoon, 2d, illustration, painting, anime, deformed, extra limbs, blurry, text, watermark",
+                   width=768, height=1344, num_inference_steps=28, guidance_scale=6.0, generator=g).images[0]
         img.save(f"{OUT}/images/s{i:02d}.png"); print(f"image {i} ok {time.time()-t:.0f}s", flush=True)
-    del pipe, tr, t5; gc.collect(); torch.cuda.empty_cache()
+    del pipe, vae; gc.collect(); torch.cuda.empty_cache()
 except Exception:
     traceback.print_exc()
 # ---------------- Stage B: image-to-video
