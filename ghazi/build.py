@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import story as S
+import tashkeel as TK
 
 OUT = os.getenv("OUT", "out"); IMG = f"{OUT}/img"; CLP = f"{OUT}/clips"; AUD = f"{OUT}/aud"; SEGD = f"{OUT}/seg"
 for d in (OUT, IMG, CLP, AUD, SEGD): os.makedirs(d, exist_ok=True)
@@ -35,7 +36,9 @@ def save_wav(p, x):
 
 
 # ------------------------------------------------------------------ 1. voices
-def clean(t): return " ".join(t.replace('"', "").split())
+def clean(t):
+    t = " ".join(t.replace('"', "").split())
+    return TK.apply(t) if os.getenv("TASHKEEL", "1") == "1" else t
 
 
 async def tts_all():
@@ -223,6 +226,25 @@ def fx_drone(d): k = int(d * SR); tt = np.arange(k) / SR; return ((np.sin(2 * np
 def fx_step(): return fx_thud(80, .15, .45)
 def fx_book(): return fx_thud(140, .2, .6)
 
+SFXDIR = os.getenv("SFXDIR", "")
+SAMPLES = {}
+def _tile(a, d):
+    n = int(d * SR)
+    if len(a) >= n: return a[:n].copy()
+    xf = min(int(.4 * SR), len(a) // 3); out = a.copy()
+    while len(out) < n:
+        out[-xf:] = out[-xf:] * np.linspace(1, 0, xf) + a[:xf] * np.linspace(0, 1, xf)
+        out = np.concatenate([out, a[xf:]])
+    return out[:n]
+if SFXDIR and os.path.isdir(SFXDIR):
+    for nm, mx_d in (("fire", 99), ("sizzle", 3.5), ("thud", 2.5), ("door", 2.5), ("step", 1.5), ("glass", 3.5), ("book", 2.5), ("clang", 3.5), ("punch", 2.0), ("phone", 6.0), ("drone", 99)):
+        f = f"{SFXDIR}/{nm}.wav"
+        if os.path.exists(f):
+            a = load_wav(f); a = a[:int(mx_d * SR)] if mx_d < 99 else a
+            k = np.where(np.abs(a) > .02 * max(1e-6, np.abs(a).max()))[0]
+            if len(k): a = a[max(0, k[0] - 200):k[-1] + 200]
+            a = a / (np.abs(a).max() + 1e-9) * .85; fd = min(len(a) // 4, int(.03 * SR)); a[:fd] *= np.linspace(0, 1, fd); a[-fd:] *= np.linspace(1, 0, fd); SAMPLES[nm] = a.astype(np.float32)
+    print("sfx samples loaded:", sorted(SAMPLES), flush=True)
 CUES = {  # seg -> list of (fraction, name)
     1: [(0.0, "fire")], 2: [(0.0, "fire")], 3: [(0.0, "fire"), (.08, "sizzle"), (.22, "thud"), (.5, "sizzle")],
     4: [(.04, "door"), (.25, "step"), (.3, "step"), (.35, "step"), (.40, "step")], 5: [(.78, "glass")], 7: [(.24, "book"), (.28, "thud")],
@@ -236,6 +258,9 @@ for sid, lst in CUES.items():
     st, L = seg_start[sid], T_SEG[sid]
     for fr, name in lst:
         at = st + fr * L
+        if name in SAMPLES:
+            w = _tile(SAMPLES[name], L) * (.5 if name in ("fire", "drone") else 1.0) if name in ("fire", "drone") else SAMPLES[name]
+            add(sfx, at, w); continue
         w = {"fire": lambda: fx_fire(L), "sizzle": fx_sizzle, "thud": lambda: fx_thud(60, .4, 1.0), "door": fx_door, "step": fx_step, "glass": fx_glass,
              "book": fx_book, "clang": fx_clang, "punch": fx_punch, "phone": fx_phone, "drone": lambda: fx_drone(L)}[name]()
         add(sfx, at, w)
@@ -286,7 +311,14 @@ PROMPTS = {"A": "dark cinematic orchestral score with slow war drums and low str
            "B": "soft romantic piano melody with gentle strings, emotional and slow, instrumental",
            "C": "intense fast action cinematic percussion with driving drums and aggressive strings, instrumental"}
 tracks = {}
-if not FAKE and os.getenv("NO_MUSICGEN") != "1":
+MUSIC_DIR = os.getenv("MUSIC_DIR", "")
+if MUSIC_DIR and os.path.isdir(MUSIC_DIR):
+    for kind in "ABC":
+        fs = [f for f in os.listdir(MUSIC_DIR) if f.startswith(f"music_{kind}_")]
+        if fs:
+            a = load_wav(f"{MUSIC_DIR}/{fs[0]}"); a = a[:int(15 * SR)]; tracks[kind] = (a / (np.abs(a).max() + 1e-9)).astype(np.float32)
+    print("reused previous music:", sorted(tracks), flush=True)
+if not tracks and not FAKE and os.getenv("NO_MUSICGEN") != "1":
     try: tracks = musicgen(PROMPTS)
     except Exception as e: print("musicgen failed, using synth:", repr(e)[:200], flush=True)
 bgm = np.zeros(n_total, dtype=np.float32); used = {}

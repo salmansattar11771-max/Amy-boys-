@@ -1,0 +1,54 @@
+name: Ghazi audio v2 (tashkeel + AI SFX)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q edge-tts requests pillow numpy scipy sentencepiece accelerate
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers diffusers
+      - name: Reuse the previous music (same tracks)
+        run: |
+          mkdir -p out/prevmusic
+          for f in music_A_dark_epic_musicgen music_B_romantic_musicgen music_C_action_musicgen; do
+            curl -sL -o out/prevmusic/$f.mp3 "https://github.com/${{ github.repository }}/releases/download/audio-1/$f.mp3"
+          done
+          ls -la out/prevmusic
+      - name: Generate real SFX (AI model)
+        run: |
+          set -o pipefail
+          mkdir -p out
+          python ghazi/sfxgen.py out/sfxlib 2>&1 | tee out/sfx.log
+          cd out/sfxlib && for n in sizzle thud door step glass book clang punch phone drone fire; do :; done
+      - name: Build audio
+        run: |
+          set -o pipefail
+          python - <<'PY'
+          import os, shutil
+          m = {"step": "step", "glass": "glass", "book": "book", "clang": "clang"}
+          PY
+          SFXDIR=out/sfxlib MUSIC_DIR=out/prevmusic python ghazi/audio_only.py 2>&1 | tee out/audio.log
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          { grep -E "SFX MODEL|sfx .* ok|reused|samples loaded|bgm source" out/sfx.log out/audio.log 2>/dev/null; tail -c 1200 out/audio.log; } > out/notes.txt 2>&1 || echo none > out/notes.txt
+          cp out/sfxlib/*.wav out/audio/ 2>/dev/null || true
+          for f in out/sfxlib/*.wav; do n=$(basename $f .wav); ffmpeg -loglevel error -y -i $f -b:a 160k out/audio/AI_sfx_$n.mp3 || true; done
+          rm -f out/audio/*.wav
+          gh release create "audio2-${{ github.run_number }}" out/audio/*.mp3 out/audio/script_tashkeel.txt --title "Ghazi audio v2 ${{ github.run_number }}" --notes-file out/notes.txt \
+            || gh release create "audio2fail-${{ github.run_number }}" --title "audio v2 failed" --notes-file out/notes.txt
