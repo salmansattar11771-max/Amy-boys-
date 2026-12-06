@@ -59,6 +59,10 @@ async def tts_all():
 
 
 def make_voices():
+    if os.getenv("VOICE_DIR"):
+        import shutil
+        for s in SEGS: shutil.copy(f"{os.environ['VOICE_DIR']}/voice_seg{s[0]:02d}.mp3", f"{AUD}/seg_{s[0]:02d}.mp3")
+        return {s[0]: load_wav(f"{AUD}/seg_{s[0]:02d}.mp3") for s in SEGS}
     if FAKE:
         for s in SEGS:
             n = int(SR * (3 + len(s[8]) / 40)); t = np.arange(n) / SR
@@ -332,6 +336,9 @@ print("bgm source:", used, flush=True)
 active = (np.abs(voice) > .02).astype(np.float32)
 duck = np.convolve(active, np.ones(int(.35 * SR)) / int(.35 * SR), mode="same"); duck = np.clip(duck * 3, 0, 1)
 bgm_level = .33 * (1 - .85 * duck)  # music drops to ~15% while someone speaks
+if os.getenv("MUSIC_STEM"):
+    _st = load_wav(os.environ["MUSIC_STEM"]); bgm = np.zeros(n_total, dtype=np.float32); bgm[:min(len(_st), n_total)] = _st[:n_total]; bgm_level = 1.0
+    print("music: exact previous stem reused", flush=True)
 mix = voice * .95 + bgm * bgm_level + sfx * .55
 mix = mix[:int(TOTAL * SR)]; mix = mix / max(1.0, np.abs(mix).max() / .93)
 save_wav(f"{OUT}/mix_raw.wav", mix)

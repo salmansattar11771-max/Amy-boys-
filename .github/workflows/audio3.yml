@@ -1,0 +1,41 @@
+name: Ghazi audio v3 (OLD voice + OLD music + AI SFX)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q edge-tts requests pillow numpy scipy
+      - name: Download old voice, old music, AI SFX
+        run: |
+          R="https://github.com/${{ github.repository }}/releases/download"
+          mkdir -p out/oldvoice out/prev out/sfxlib
+          for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15; do curl -sfL -o out/oldvoice/voice_seg$i.mp3 "$R/audio-1/voice_seg$i.mp3" || echo "MISSING voice $i"; done
+          curl -sfL -o out/prev/3_music_only_full.mp3 "$R/audio-1/3_music_only_full.mp3" || echo "MISSING music"
+          for n in fire sizzle thud door step glass book clang punch phone drone; do
+            curl -sfL -o out/sfxlib/$n.mp3 "$R/audio2-3/AI_sfx_$n.mp3" && ffmpeg -loglevel error -y -i out/sfxlib/$n.mp3 out/sfxlib/$n.wav || echo "MISSING sfx $n"
+          done
+          ls out/oldvoice | wc -l; ls out/sfxlib/*.wav | wc -l
+      - name: Build final audio
+        run: |
+          set -o pipefail
+          VOICE_DIR=out/oldvoice MUSIC_STEM=out/prev/3_music_only_full.mp3 SFXDIR=out/sfxlib NO_MUSICGEN=1 python ghazi/audio_only.py 2>&1 | tee out/audio.log
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          { grep -E "voices ready|sfx samples|music: exact|AUDIO DONE" out/audio.log; } > out/notes.txt 2>&1 || echo none > out/notes.txt
+          gh release create "audio3-${{ github.run_number }}" out/audio/0_FULL_MIX_voice_sfx_music.mp3 out/audio/1_voice_only_full.mp3 out/audio/2_sfx_only_full.mp3 out/audio/3_music_only_full.mp3 \
+            --title "Ghazi audio v3: old voice + old music + AI SFX" --notes-file out/notes.txt \
+            || gh release create "audio3fail-${{ github.run_number }}" --title "audio3 failed" --notes-file out/notes.txt

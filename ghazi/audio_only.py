@@ -21,11 +21,12 @@ for name, fn in (("fire", lambda: fx_fire(4)), ("sizzle", fx_sizzle), ("thud", l
                  ("glass_shatter", fx_glass), ("book_drop", fx_book), ("metal_clang", fx_clang), ("punch", fx_punch), ("phone_ring", fx_phone), ("dark_drone", lambda: fx_drone(5))):
     mp3(np.concatenate([fn(), pad]), f"sfx_{name}")
 for kind, label in (("A", "dark_epic"), ("B", "romantic"), ("C", "action")):
+    if os.getenv("MUSIC_STEM"): break
     a = loop_to(tracks[kind], 30) if kind in tracks else synth_bgm(kind, 30)
     mp3(a, f"music_{kind}_{label}_{'musicgen' if kind in tracks else 'synth'}")
 for s in SEGS:
     shutil.copy(f"{AUD}/seg_{s[0]:02d}.mp3", f"{A}/voice_seg{s[0]:02d}.mp3")
-open(f"{A}/script_tashkeel.txt", "w", encoding="utf-8").write("\n\n".join(f"[SEG {s[0]:02d}]\n" + clean(s[8]) for s in SEGS))
+if not os.getenv("VOICE_DIR"): open(f"{A}/script_tashkeel.txt", "w", encoding="utf-8").write("\n\n".join(f"[SEG {s[0]:02d}]\n" + clean(s[8]) for s in SEGS))
 print("AUDIO DONE", f"{TOTAL:.1f}s", sorted(os.listdir(A)), flush=True)
 '''
 exec(compile(head + audio + tail, "audio_only_combined.py", "exec"), {"__name__": "__main__", "__file__": os.path.join(HERE, "build.py")})
