@@ -11,6 +11,7 @@ jobs:
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      - uses: actions/checkout@v4
       - run: pip install -q kaggle six python-slugify
       - name: Clean secrets
         run: |
@@ -21,19 +22,9 @@ jobs:
         run: |
           set +e
           mkdir -p kout
-          { date -u; kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" 2>&1; kaggle kernels output "$KAGGLE_USERNAME/real-reel-gen" -p kout 2>&1 | tail -5; echo "--- files ---"; find kout -type f | head -50; echo "--- errors ---"; python3 - <<'PY'
-          import json, glob, re
-          for f in glob.glob("kout/*.log"):
-              txt = open(f, encoding="utf-8", errors="ignore").read()
-              try:
-                  ev = json.loads(txt)
-                  data = "".join(e.get("data", "") for e in ev)
-              except Exception:
-                  data = txt
-              lines = [l for l in re.split(r"[\r\n]+", data) if l.strip() and "it/s]" not in l and "s/it]" not in l and "Loading" not in l and "Downloading" not in l and "Fetching" not in l]
-              idx = [i for i, l in enumerate(lines) if "Traceback" in l or "Error" in l or "NO INTERNET" in l or "INTERNET OK" in l or "GPU:" in l or "image " in l or "clip " in l]
-              keep = sorted(set(j for i in idx for j in range(max(0, i - 2), min(len(lines), i + 12))))
-              for j in keep[:140]: print(lines[j][:260])
-          PY } > o.txt 2>&1
+          kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" > o.txt 2>&1
+          kaggle kernels output "$KAGGLE_USERNAME/real-reel-gen" -p kout >> o.txt 2>&1
+          echo "--- files ---" >> o.txt; find kout -type f | head -40 >> o.txt
+          echo "--- key log lines ---" >> o.txt; python3 klog.py >> o.txt 2>&1
           cat o.txt
-          gh release create "kout-${{ github.run_number }}" --repo "${{ github.repository }}" --title "Kaggle output" --notes-file o.txt $(ls kout/images/s0[0-1].png 2>/dev/null)
+          gh release create "kout-${{ github.run_number }}" --repo "${{ github.repository }}" --title "Kaggle output" --notes-file o.txt
