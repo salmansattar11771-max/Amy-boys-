@@ -46,7 +46,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          { grep -E "SFX MODEL|sfx .* ok|reused|samples loaded|bgm source" out/sfx.log out/audio.log 2>/dev/null; tail -c 1200 out/audio.log; } > out/notes.txt 2>&1 || echo none > out/notes.txt
+          { grep -E "SFX MODEL|sfx .* ok|reused|samples loaded|bgm source" out/sfx.log out/audio.log 2>/dev/null; tail -c 600 out/audio.log; echo "--- sfx log tail ---"; tail -c 2600 out/sfx.log; } > out/notes.txt 2>&1 || echo none > out/notes.txt
           cp out/sfxlib/*.wav out/audio/ 2>/dev/null || true
           for f in out/sfxlib/*.wav; do n=$(basename $f .wav); ffmpeg -loglevel error -y -i $f -b:a 160k out/audio/AI_sfx_$n.mp3 || true; done
           rm -f out/audio/*.wav
