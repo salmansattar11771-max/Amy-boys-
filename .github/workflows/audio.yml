@@ -1,0 +1,33 @@
+name: Ghazi audio only
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q edge-tts requests pillow numpy scipy
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers
+      - name: Build audio
+        run: |
+          set -o pipefail
+          mkdir -p out
+          python ghazi/audio_only.py 2>&1 | tee out/audio.log
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tail -c 2500 out/audio.log > out/notes.txt || echo none > out/notes.txt
+          gh release create "audio-${{ github.run_number }}" out/audio/*.mp3 --title "Ghazi audio ${{ github.run_number }}" --notes-file out/notes.txt \
+            || gh release create "audiofail-${{ github.run_number }}" --title "audio failed" --notes-file out/notes.txt

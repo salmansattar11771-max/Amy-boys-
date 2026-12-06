@@ -1,6 +1,9 @@
 name: Kaggle clean-up
 on:
   workflow_dispatch:
+    inputs:
+      kernel:
+        default: real-reel-gen
 permissions:
   contents: write
 jobs:
@@ -22,10 +25,10 @@ jobs:
           set +e
           { date -u
             echo "--- kernels help ---"; kaggle kernels --help 2>&1 | head -30
-            echo "--- status before ---"; kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" 2>&1
-            echo "--- delete ---"; kaggle kernels delete "$KAGGLE_USERNAME/real-reel-gen" -y 2>&1
+            echo "--- status before ---"; kaggle kernels status "$KAGGLE_USERNAME/${{ github.event.inputs.kernel || 'real-reel-gen' }}" 2>&1
+            echo "--- delete ---"; kaggle kernels delete "$KAGGLE_USERNAME/${{ github.event.inputs.kernel || 'real-reel-gen' }}" -y 2>&1
             sleep 20
-            echo "--- status after ---"; kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" 2>&1
+            echo "--- status after ---"; kaggle kernels status "$KAGGLE_USERNAME/${{ github.event.inputs.kernel || 'real-reel-gen' }}" 2>&1
             echo "--- my kernels ---"; kaggle kernels list --mine 2>&1 | head -10
           } > f.txt 2>&1
           cat f.txt
