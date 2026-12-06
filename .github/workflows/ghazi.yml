@@ -1,0 +1,38 @@
+name: Commander Ghazi Ep1
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q edge-tts requests pillow numpy scipy
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers
+      - name: Build episode
+        run: |
+          set -o pipefail
+          mkdir -p out
+          python ghazi/build.py 2>&1 | tee out/build.log
+      - name: Frames for review
+        if: always()
+        run: |
+          for t in 20 90 160 240 330 420; do ffmpeg -loglevel error -y -ss $t -i out/Episode_01_Commander_Ghazi_ZoomSync_FullHD.mp4 -frames:v 1 -vf scale=640:-1 out/f$t.jpg || true; done
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tail -c 6000 out/build.log > out/notes.txt || echo "no log" > out/notes.txt
+          gh release create "ghazi-${{ github.run_number }}" out/Episode_01_Commander_Ghazi_ZoomSync_FullHD.mp4 out/f*.jpg \
+            --title "Commander Ghazi Ep1 run ${{ github.run_number }}" --notes-file out/notes.txt \
+            || gh release create "ghazifail-${{ github.run_number }}" --title "Ghazi failed ${{ github.run_number }}" --notes-file out/notes.txt
