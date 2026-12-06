@@ -1,6 +1,9 @@
 name: Kaggle output
 on:
   workflow_dispatch:
+    inputs:
+      kernel:
+        default: real-reel-gen
 permissions:
   contents: write
 jobs:
@@ -22,8 +25,8 @@ jobs:
         run: |
           set +e
           mkdir -p kout
-          kaggle kernels status "$KAGGLE_USERNAME/real-reel-gen" > o.txt 2>&1
-          kaggle kernels output "$KAGGLE_USERNAME/real-reel-gen" -p kout >> o.txt 2>&1
+          kaggle kernels status "$KAGGLE_USERNAME/${{ github.event.inputs.kernel || 'real-reel-gen' }}" > o.txt 2>&1
+          kaggle kernels output "$KAGGLE_USERNAME/${{ github.event.inputs.kernel || 'real-reel-gen' }}" -p kout >> o.txt 2>&1
           echo "--- files ---" >> o.txt; find kout -type f | head -40 >> o.txt
           echo "--- key log lines ---" >> o.txt; python3 klog.py >> o.txt 2>&1
           cat o.txt
