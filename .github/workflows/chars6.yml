@@ -1,0 +1,47 @@
+name: 6 character refs + identity-lock test
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q requests pillow
+      - name: Make 6 reference portraits
+        run: |
+          mkdir -p out
+          python ghazi/chars6.py 2>&1 | tee out/c6.txt
+      - name: Commit refs (so they can be reused as locked references)
+        run: |
+          git config user.name "cartoon-bot"; git config user.email "bot@example.com"
+          git add refs && git commit -m "6 character references" || true
+          git pull --rebase origin main || true
+          git push origin HEAD:main
+      - name: Kontext identity test
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          sleep 15
+          python ghazi/ktest.py 2>&1 | tee out/k.txt
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python - <<'PY'
+          import glob, os
+          from PIL import Image
+          fs = sorted(glob.glob("refs/*.jpg")); ts = sorted(glob.glob("out/tests/*.jpg"))
+          sheet = Image.new("RGB", (6 * 256, 256 + 4 * 0), (30, 30, 30))
+          for i, f in enumerate(fs[:6]): sheet.paste(Image.open(f).resize((256, 256)), (i * 256, 0))
+          sheet.save("out/refs_sheet.jpg", quality=88)
+          PY
+          { echo "refs: $(ls refs | wc -l)  tests: $(ls out/tests | wc -l)"; tail -c 800 out/c6.txt; tail -c 600 out/k.txt; } > out/notes.txt 2>&1
+          gh release create "chars-${{ github.run_number }}" out/refs_sheet.jpg refs/*.jpg out/tests/*.jpg --title "6 character refs + Kontext test" --notes-file out/notes.txt \
+            || gh release create "charsfail-${{ github.run_number }}" --title "chars failed" --notes-file out/notes.txt
