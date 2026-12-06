@@ -1,0 +1,37 @@
+name: Real reel from Kaggle images
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q kaggle six python-slugify edge-tts numpy
+      - name: Clean secrets
+        run: |
+          U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')
+          echo "::add-mask::$K"; echo "KAGGLE_USERNAME=$U" >> "$GITHUB_ENV"; echo "KAGGLE_KEY=$K" >> "$GITHUB_ENV"
+          case "$K" in KGAT_*) echo "KAGGLE_API_TOKEN=$K" >> "$GITHUB_ENV";; esac
+      - name: Download real-reel images and assemble
+        run: |
+          mkdir -p kout out
+          kaggle kernels output "$KAGGLE_USERNAME/real-reel-gen" -p kout 2>&1 | tail -2 || true
+          set -o pipefail
+          python assemble.py kout 2>&1 | tee out/build.log
+      - name: Publish
+        if: always()
+        run: |
+          tail -c 3000 out/build.log > out/notes.txt 2>/dev/null || echo none > out/notes.txt
+          gh release create "real-${{ github.run_number }}" out/final_real.mp4 --title "Real reel ${{ github.run_number }}" --notes-file out/notes.txt \
+            || gh release create "realfail2-${{ github.run_number }}" --title "Real reel failed" --notes-file out/notes.txt

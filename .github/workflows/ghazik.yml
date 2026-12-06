@@ -1,0 +1,83 @@
+name: Ghazi Ep1 (Kaggle images)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q kaggle six python-slugify edge-tts requests pillow numpy scipy
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers
+      - name: Clean Kaggle secrets
+        run: |
+          U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')
+          echo "::add-mask::$K"; echo "KAGGLE_USERNAME=$U" >> "$GITHUB_ENV"; echo "KAGGLE_KEY=$K" >> "$GITHUB_ENV"
+          case "$K" in KGAT_*) echo "KAGGLE_API_TOKEN=$K" >> "$GITHUB_ENV";; esac
+      - name: Push Kaggle image job
+        run: |
+          set +e
+          mkdir -p out k
+          python ghazi/kprompts.py
+          python - <<'PY'
+          import json, os
+          p = open("ghazi/prompts.json", encoding="utf-8").read()
+          g = open("ghazi/kgen.py", encoding="utf-8").read()
+          open("k/gen.py", "w", encoding="utf-8").write("PROMPTS_JSON = " + repr(p) + "\n" + g)
+          json.dump({"id": os.environ["KAGGLE_USERNAME"] + "/ghazi-images", "title": "ghazi images", "code_file": "gen.py", "language": "python",
+                     "kernel_type": "script", "is_private": "true", "enable_gpu": "true", "enable_internet": "true", "machine_shape": "NvidiaTeslaT4",
+                     "dataset_sources": [], "competition_sources": [], "kernel_sources": []}, open("k/kernel-metadata.json", "w"))
+          PY
+          kaggle kernels push -p k 2>&1 | tee out/push.log
+          gh release create "kpushg-${{ github.run_number }}" --repo "${{ github.repository }}" --title "Ghazi Kaggle push" --notes-file out/push.log || true
+      - name: Wait for Kaggle
+        run: |
+          ID="$KAGGLE_USERNAME/ghazi-images"
+          for i in $(seq 1 300); do
+            sleep 60
+            S=$(kaggle kernels status "$ID" 2>&1 | grep -i "has status" | tail -1); echo "$i $S"
+            if [ "$i" -lt 4 ]; then continue; fi
+            case "$S" in *COMPLETE*|*ERROR*|*CANCEL*) break;; esac
+          done
+      - name: Download images
+        run: |
+          mkdir -p kout out/img
+          kaggle kernels output "$KAGGLE_USERNAME/ghazi-images" -p kout 2>&1 | tail -3 || true
+          python - <<'PY'
+          import glob, os
+          from PIL import Image
+          n = 0
+          for f in sorted(glob.glob("kout/img/*.png") + glob.glob("kout/*.png")):
+              b = os.path.basename(f)[:3]
+              if b.isdigit():
+                  Image.open(f).convert("RGB").save(f"out/img/{b}.jpg", quality=95); n += 1
+          print("images from kaggle:", n)
+          PY
+      - name: Build episode
+        run: |
+          set -o pipefail
+          NO_POLL=1 python ghazi/build.py 2>&1 | tee out/build.log
+      - name: Frames for review
+        if: always()
+        run: |
+          for t in 20 90 160 240 330; do ffmpeg -loglevel error -y -ss $t -i out/Episode_01_Commander_Ghazi_ZoomSync_FullHD.mp4 -frames:v 1 -vf scale=640:-1 out/f$t.jpg || true; done
+      - name: Publish
+        if: always()
+        run: |
+          { echo "images in out/img: $(ls out/img 2>/dev/null | wc -l)"; tail -c 5500 out/build.log; } > out/notes.txt 2>&1 || echo "no log" > out/notes.txt
+          gh release create "ghazi-${{ github.run_number }}" out/Episode_01_Commander_Ghazi_ZoomSync_FullHD.mp4 out/f*.jpg \
+            --title "Commander Ghazi Ep1 run ${{ github.run_number }}" --notes-file out/notes.txt \
+            || gh release create "ghazifail-${{ github.run_number }}" --title "Ghazi failed ${{ github.run_number }}" --notes-file out/notes.txt

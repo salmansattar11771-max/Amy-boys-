@@ -81,6 +81,7 @@ def prompt_for(seg, k, idx):
 def fetch_image(job):
     clip, prompt, path = job
     if os.path.exists(path): return clip, True
+    if os.getenv('NO_POLL') == '1': return clip, False
     if FAKE:
         from PIL import Image, ImageDraw
         im = Image.new("RGB", (1344, 768), (40 + clip * 2 % 200, 60, 90)); ImageDraw.Draw(im).text((50, 50), str(clip), fill=(255, 255, 255)); im.save(path); return clip, True
@@ -212,13 +213,15 @@ def fx_fire(d):
     for _ in range(int(d * 14)):
         a = rng.randint(0, max(1, k - 900)); out[a:a + 900] += rng.randn(900).astype(np.float32) * env(900, .004) * rng.uniform(.2, .6)
     return out * .35
-def fx_punch(): k = int(.28 * SR); return fx_thud(110, .25, .9) + (noise(.28) * env(k, .03) * .35)[:int(.25 * SR)]
-def fx_door(): return fx_thud(90, .25, .8) + np.pad(fx_thud(900, .05, .3), (int(.04 * SR), 0))[:int(.25 * SR)]
+def fx_punch():
+    a = fx_thud(110, .25, .9); b = (noise(.25) * env(int(.25 * SR), .03) * .35); n = min(len(a), len(b)); return a[:n] + b[:n]
+def fx_door():
+    a = fx_thud(90, .25, .8); b = np.pad(fx_thud(900, .05, .3), (int(.04 * SR), 0)); n = max(len(a), len(b)); o = np.zeros(n, dtype=np.float32); o[:len(a)] += a; o[:len(b)] += b; return o
 def fx_phone(d=2.6):
     k = int(d * SR); tt = np.arange(k) / SR; g = ((tt % 1.3) < .5).astype(np.float32); return ((np.sin(2 * np.pi * 880 * tt) + np.sin(2 * np.pi * 1180 * tt)) * g * .22).astype(np.float32)
 def fx_drone(d): k = int(d * SR); tt = np.arange(k) / SR; return ((np.sin(2 * np.pi * 55 * tt) + .6 * np.sin(2 * np.pi * 82.4 * tt)) * .25 * np.minimum(1, tt / 2)).astype(np.float32)
 def fx_step(): return fx_thud(80, .15, .45)
-def fx_book(): return fx_thud(140, .2, .6) + np.pad(noise(.15) * env(int(.15 * SR), .02) * .3, (0, 0))[:int(.2 * SR)] * 0
+def fx_book(): return fx_thud(140, .2, .6)
 
 CUES = {  # seg -> list of (fraction, name)
     1: [(0.0, "fire")], 2: [(0.0, "fire")], 3: [(0.0, "fire"), (.08, "sizzle"), (.22, "thud"), (.5, "sizzle")],
