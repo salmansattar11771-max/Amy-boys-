@@ -19,7 +19,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           pip install -q edge-tts requests pillow numpy scipy sentencepiece accelerate
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -q transformers diffusers
+          pip install -q "transformers==4.44.2" "diffusers==0.30.3" "huggingface_hub<0.26"
       - name: Reuse the previous music (same tracks)
         run: |
           mkdir -p out/prevmusic
