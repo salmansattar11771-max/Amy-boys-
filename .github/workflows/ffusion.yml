@@ -1,0 +1,38 @@
+name: FaceFusion CPU feasibility test
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  f:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install FaceFusion
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl
+          git clone --depth 1 --branch 3.0.0 https://github.com/facefusion/facefusion.git ff
+          cd ff && python install.py --onnxruntime default --skip-conda 2>&1 | tail -5
+      - name: Face swap test (CPU)
+        run: |
+          mkdir -p out
+          cp refs/char_03_commander_ghazi.jpg out/src.jpg
+          cp refs/char_05_zarmeena.jpg out/tgt1.jpg
+          cp refs/char_01_ghazi_age12.jpg out/tgt2.jpg
+          cd ff
+          S=$(date +%s)
+          python facefusion.py headless-run --source-paths ../out/src.jpg --target-path ../out/tgt1.jpg --output-path ../out/swap1.jpg --processors face_swapper --face-swapper-model inswapper_128 --execution-providers cpu 2>&1 | tail -15 | tee ../out/ff.log
+          M=$(date +%s); echo "first run seconds (includes model download): $((M-S))" | tee -a ../out/ff.log
+          python facefusion.py headless-run --source-paths ../out/src.jpg --target-path ../out/tgt2.jpg --output-path ../out/swap2.jpg --processors face_swapper --face-swapper-model inswapper_128 --execution-providers cpu 2>&1 | tail -5 | tee -a ../out/ff.log
+          E=$(date +%s); echo "second run seconds: $((E-M))" | tee -a ../out/ff.log
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "ff-${{ github.run_number }}" out/swap1.jpg out/swap2.jpg out/src.jpg out/tgt1.jpg out/tgt2.jpg --title "FaceFusion test" --notes-file out/ff.log \
+            || gh release create "fffail-${{ github.run_number }}" --title "FaceFusion test failed" --notes-file out/ff.log

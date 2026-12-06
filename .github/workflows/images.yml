@@ -1,0 +1,33 @@
+name: Ghazi 102 images (2 parallel jobs)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1 51", "52 102"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q requests pillow
+      - name: Generate images
+        run: |
+          mkdir -p out
+          python ghazi/imggen.py ${{ matrix.part }} 2>&1 | tee out/gen.log
+      - name: Publish this half
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          N=$(ls out/img 2>/dev/null | wc -l)
+          TAG="imgs-${{ github.run_number }}-$(echo '${{ matrix.part }}' | tr ' ' '_')"
+          cd out/img 2>/dev/null && zip -q -0 ../images.zip *.jpg && cd ../..
+          { echo "images in this half: $N"; tail -c 1500 out/gen.log; } > out/notes.txt
+          gh release create "$TAG" out/images.zip --title "Ghazi images ${{ matrix.part }} ($N)" --notes-file out/notes.txt || true
