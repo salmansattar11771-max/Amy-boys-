@@ -1,0 +1,83 @@
+name: Ghazi FINAL (Kaggle images + FaceFusion + old voice/music + AI SFX)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  final:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install FaceFusion + tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl
+          git clone --depth 1 --branch 3.0.0 https://github.com/facefusion/facefusion.git ff
+          (cd ff && python install.py --onnxruntime default --skip-conda 2>&1 | tail -3)
+          pip install -q kaggle six python-slugify edge-tts requests pillow numpy scipy
+          (cd ff && python facefusion.py headless-run --help 2>&1 | grep -iE "face-selector" | head -12) | tee out-help.txt || true
+      - name: Clean Kaggle secrets
+        run: |
+          U=$(printf %s "$KAGGLE_USERNAME" | tr -d '[:space:]'); K=$(printf %s "$KAGGLE_KEY" | tr -d '[:space:]')
+          echo "::add-mask::$K"; echo "KAGGLE_USERNAME=$U" >> "$GITHUB_ENV"; echo "KAGGLE_KEY=$K" >> "$GITHUB_ENV"
+          case "$K" in KGAT_*) echo "KAGGLE_API_TOKEN=$K" >> "$GITHUB_ENV";; esac
+      - name: Download the 102 Kaggle images
+        run: |
+          mkdir -p kout out/img_orig out/img_locked
+          kaggle kernels output "$KAGGLE_USERNAME/ghazi-images" -p kout > /dev/null 2>&1 || true
+          python - <<'PY'
+          import glob, os
+          from PIL import Image
+          n = 0
+          for f in sorted(glob.glob("kout/img/*.png") + glob.glob("kout/*.png")):
+              b = os.path.basename(f)[:3]
+              if b.isdigit(): Image.open(f).convert("RGB").save(f"out/img_orig/{b}.jpg", quality=95); n += 1
+          print("images from Kaggle:", n)
+          PY
+      - name: Face lock with FaceFusion
+        run: |
+          set -o pipefail
+          python ghazi/facelock.py out/img_orig out/img_locked 2>&1 | tee out/facelock.log
+      - name: Download old voice, old music, AI SFX
+        run: |
+          R="https://github.com/${{ github.repository }}/releases/download"
+          mkdir -p out/oldvoice out/prev out/sfxlib
+          for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15; do curl -sfL -o out/oldvoice/voice_seg$i.mp3 "$R/audio-1/voice_seg$i.mp3" || echo "MISSING voice $i"; done
+          curl -sfL -o out/prev/3_music_only_full.mp3 "$R/audio-1/3_music_only_full.mp3" || echo "MISSING music"
+          for n in fire sizzle thud door step glass book clang punch phone drone; do
+            curl -sfL -o out/sfxlib/$n.mp3 "$R/audio2-3/AI_sfx_$n.mp3" && ffmpeg -loglevel error -y -i out/sfxlib/$n.mp3 out/sfxlib/$n.wav || echo "MISSING sfx $n"
+          done
+      - name: Build the episode
+        run: |
+          set -o pipefail
+          mkdir -p out/img && cp out/img_locked/*.jpg out/img/
+          NO_POLL=1 VOICE_DIR=out/oldvoice MUSIC_STEM=out/prev/3_music_only_full.mp3 SFXDIR=out/sfxlib NO_MUSICGEN=1 python ghazi/build.py 2>&1 | tee out/build.log
+      - name: Review frames + before/after
+        if: always()
+        run: |
+          python - <<'PY'
+          import glob, os
+          from PIL import Image
+          ids = [1, 7, 25, 40, 55, 62, 80, 95]
+          sheet = Image.new("RGB", (4 * 320, 2 * 2 * 180))
+          for i, c in enumerate(ids):
+              for r, d in enumerate(("img_orig", "img_locked")):
+                  p = f"out/{d}/{c:03d}.jpg"
+                  if os.path.exists(p): sheet.paste(Image.open(p).convert("RGB").resize((320, 180)), ((i % 4) * 320, ((i // 4) * 2 + r) * 180))
+          sheet.save("out/before_after.jpg", quality=88)
+          PY
+          for t in 20 90 160 240 330; do ffmpeg -loglevel error -y -ss $t -i out/Episode_01_Commander_Ghazi_ZoomSync_FullHD.mp4 -frames:v 1 -vf scale=640:-1 out/f$t.jpg || true; done
+      - name: Publish
+        if: always()
+        run: |
+          { echo "images: $(ls out/img_orig 2>/dev/null | wc -l)"; cat out-help.txt 2>/dev/null; grep -E "FACELOCK DONE|fail" out/facelock.log | head -8; grep -E "voices ready|sfx samples|music: exact|DONE|images done" out/build.log | tail -6; } > out/notes.txt 2>&1
+          gh release create "final-${{ github.run_number }}" out/Episode_01_Commander_Ghazi_ZoomSync_FullHD.mp4 out/before_after.jpg out/f*.jpg \
+            --title "Commander Ghazi Ep1 FINAL run ${{ github.run_number }}" --notes-file out/notes.txt \
+            || gh release create "finalfail-${{ github.run_number }}" --title "final failed" --notes-file out/notes.txt
