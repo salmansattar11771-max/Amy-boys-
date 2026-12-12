@@ -8,7 +8,9 @@ Scenarios:
   genuine_new       original new Dell, everything healthy
   used_ok           honest used laptop, normal wear
   repaired_fraud    board swapped, battery dead, old SSD sold as new, weak charger
-  desktop_no_battery  no battery, no EDID (must not crash)
+  desktop_ok          assembled white-box desktop, SSD + HDD, BIOS placeholders (normal there)
+  desktop_fraud       desktop sold as new: worn SSD, dying HDD, overheating, PSU smell
+  desktop_no_battery  almost no data at all (must not crash)
 
 Run:  python3 mock_data/make_mocks.py     -> writes mock_data/<scenario>/raw.json + manual.json
 """
@@ -63,6 +65,20 @@ def dmi_memory(sticks):
     return out
 
 
+def chassis(kind):
+    return "Handle 0x0003, DMI type 3, 22 bytes\nChassis Information\n\tManufacturer: Dell Inc.\n\tType: %s\n" % kind
+
+
+def sata_smart(model, hours, cycles, realloc=0, pending=0, serial="WD-WX12A34567"):
+    return ("Device Model:     %s\nSerial Number:    %s\nRotation Rate:    7200 rpm\n"
+            "ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE\n"
+            "  5 Reallocated_Sector_Ct   0x0033   100   100   010    Pre-fail  Always       -       %d\n"
+            "  9 Power_On_Hours          0x0032   090   090   000    Old_age   Always       -       %d\n"
+            " 12 Power_Cycle_Count       0x0032   099   099   000    Old_age   Always       -       %d\n"
+            "197 Current_Pending_Sector  0x0032   100   100   000    Old_age   Always       -       %d\n"
+            % (model, serial, realloc, hours, cycles, pending))
+
+
 def lscpu(model="11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz", cores=4, threads=8, maxmhz="4400.0000", l3="8 MiB (1 instance)"):
     return ("Architecture:                       x86_64\nCPU(s):                             %d\n"
             "Model name:                         %s\nThread(s) per core:                 2\n"
@@ -105,6 +121,8 @@ BASE = {
     "dmi_system": dmi_system("Dell Inc.", "Latitude 5420", "7XK3PQ3"),
     "dmi_bios": dmi_bios("Dell Inc.", "1.24.0", "03/14/2024"),
     "dmi_board": dmi_board("Dell Inc.", "0K3CM7", ".7XK3PQ3.CNFCW0034A0123."),
+    "dmi_chassis": chassis("Notebook"),
+    "extra_smart": [],
     "dmi_memory": dmi_memory([("8 GB", "DDR4", "3200 MT/s", "Samsung", "A1B2C3D4", "M471A1K43DB1-CWE"),
                               ("8 GB", "DDR4", "3200 MT/s", "Samsung", "A1B2C3D5", "M471A1K43DB1-CWE")]),
     "lscpu": lscpu(),
@@ -176,7 +194,36 @@ def build(scenario):
                        "charger_watt": 45, "required_watt": 65, "sticker_serial": "7XK3PQ3"})
         for q in ("q1", "q3", "q4", "q7"):
             manual["answers"][q] = True
+    elif scenario in ("desktop_ok", "desktop_fraud"):
+        # white-box (assembled) desktop: BIOS placeholders are NORMAL here
+        raw["dmi_chassis"] = chassis("Desktop")
+        raw["dmi_system"] = dmi_system("To Be Filled By O.E.M.", "To Be Filled By O.E.M.", "To Be Filled By O.E.M.",
+                                       "03000200-0400-0500-0006-000700080009")
+        raw["dmi_board"] = dmi_board("ASUSTeK COMPUTER INC.", "PRIME B450M-A", "190512345678")
+        raw["dmi_bios"] = dmi_bios("American Megatrends Inc.", "4602", "02/10/2021")
+        raw["lscpu"] = lscpu("AMD Ryzen 5 3600 6-Core Processor", cores=6, threads=12, maxmhz="4208.0000",
+                             l3="32 MiB (2 instances)")
+        raw["cpuinfo_model"] = "model name\t: AMD Ryzen 5 3600 6-Core Processor"
+        raw["lspci_vga"] = "0a:00.0 VGA compatible controller [0300]: NVIDIA Corporation TU117 [GeForce GTX 1650] [10de:1f82]"
+        raw["glxinfo"] = "OpenGL vendor string: NVIDIA Corporation\nOpenGL renderer string: NVIDIA GeForce GTX 1650/PCIe/SSE2"
+        raw["upower"], raw["battery_uevent"], raw["ac_uevent"] = "", "", ""
+        raw["edid_hex"] = {}
+        raw["smart"] = nvme_smart(2100, 410, 8, 30, 25.0, model="WD Blue SN550 500GB")
+        raw["extra_smart"] = [{"dev": "/dev/sda", "smart": sata_smart("WDC WD10EZEX-08WN4A0", 9000, 1200), "nvme": ""}]
+        raw["msdm_key"] = ""
+        raw["os_install_epoch"] = int(datetime.datetime(2025, 3, 5).timestamp())
+        raw["sensors_after"] = sensors(72, fan=1400)
+        manual = {"mode": "desktop", "answers": {"q%d" % i: False for i in range(1, 8)}, "claimed_condition": "used",
+                  "claimed_year": 2021, "asking_price": 60000, "base_price": 65000}
+        if scenario == "desktop_fraud":
+            manual.update(claimed_condition="new", claimed_year=2024, asking_price=90000, base_price=85000)
+            raw["sensors_after"] = sensors(96, fan=0)
+            raw["mhz_after"] = 1300.0
+            raw["extra_smart"] = [{"dev": "/dev/sda", "smart": sata_smart("WDC WD10EZEX-08WN4A0", 31000, 4000, 160, 8),
+                                   "nvme": ""}]
+            manual["answers"]["q3"] = True
     elif scenario == "desktop_no_battery":
+        raw["dmi_chassis"] = chassis("Other")
         raw["upower"], raw["battery_uevent"], raw["ac_uevent"] = "", "", ""
         raw["edid_hex"] = {}
         raw["smart"], raw["nvme_smart"] = "", ""
@@ -191,7 +238,7 @@ def build(scenario):
     return raw, manual
 
 
-SCENARIOS = ["genuine_new", "used_ok", "repaired_fraud", "desktop_no_battery"]
+SCENARIOS = ["genuine_new", "used_ok", "repaired_fraud", "desktop_ok", "desktop_fraud", "desktop_no_battery"]
 
 
 def write_all():

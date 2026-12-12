@@ -23,7 +23,7 @@ from fpdf import FPDF
 from fpdf.fonts import FontFace
 
 PHOTO_NAMES = [("Photo_Front.jpg", "سامنے کی تصویر"), ("Photo_Back.jpg", "پیچھے کی تصویر"),
-               ("Photo_Bottom.jpg", "نیچے کی تصویر"), ("Photo_Serial.jpg", "سیریل اسٹیکر کی تصویر")]
+               ("Photo_Bottom.jpg", "نیچے / اندرونی حصے کی تصویر"), ("Photo_Serial.jpg", "سیریل اسٹیکر کی تصویر")]
 
 URDU_FONTS = ["/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
               "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
@@ -49,7 +49,7 @@ def first_existing(paths):
 def build_qr_payload(d):
     """Short ASCII summary (<= ~900 bytes) so every phone camera can read it."""
     m = d["meta"]
-    lines = ["LAPTOP FORENSIC AUDIT", "Model: %s %s" % (m["manufacturer"], m["model"]),
+    lines = ["%s FORENSIC AUDIT" % m.get("mode", "laptop").upper(), "Model: %s %s" % (m["manufacturer"], m["model"]),
              "Serial: %s" % m["serial"], "Date: %s" % m["date"],
              "Score: %s" % ("%s/100" % d["score"] if d["score"] is not None else "n/a"),
              "Verdict: %s" % VERDICT_EN[d["verdict"]], "Issues:"]
@@ -132,7 +132,8 @@ def make_pdf(d, out_dir, photos_dir=None):
     pdf.set_fill_color(240, 244, 250)
     # label and value in separate cells: Latin values (serials, dates) mixed with Urdu in one
     # run get scrambled by the bidi algorithm
-    for label, value in (("ماڈل", "%s %s" % (m["manufacturer"], m["model"])), ("سیریل نمبر", m["serial"]),
+    for label, value in (("قسم", "%s (%s)" % (m.get("mode_name", ""), m.get("chassis", ""))),
+                         ("ماڈل", "%s %s" % (m["manufacturer"], m["model"])), ("سیریل نمبر", m["serial"]),
                          ("تاریخ", m["date"])):
         pdf.set_x(pdf.l_margin)
         pdf.set_font("Urdu", "", 13)

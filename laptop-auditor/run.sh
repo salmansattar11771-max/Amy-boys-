@@ -5,6 +5,7 @@
 #   Ventoy USB se boot > Try Ubuntu > Terminal:
 #       cd /media/ubuntu/VENTOY/ && bash run.sh
 #
+# Works on laptops AND desktops (auto-detected, you can override at the start).
 # Steps:  1 Screen  2 Keyboard+Trackpad  3 Speaker/Mic/Webcam/Fingerprint
 #         4 Manual checklist  5 Photo proof  6 Audit + PDF + QR + shutdown option
 # Skip a step: press Enter at the "Skip" prompt. Stress test length: STRESS_SECS=60 bash run.sh
@@ -69,6 +70,22 @@ sudo -v || {
   exit 1
 }
 
+# ---- machine type: laptop or desktop ---------------------------------------
+mode="$(python3 "$AUDIT/audit.py" --detect-mode 2>/dev/null | tail -1)"
+[ "$mode" = "desktop" ] || mode="laptop"
+say "Machine ki qisam (auto): $mode"
+read -r -p "Galat ho to chunen: 1 = Laptop, 2 = Desktop (Enter = theek hai): " mode_in
+case "$mode_in" in
+  1) mode="laptop" ;;
+  2) mode="desktop" ;;
+esac
+kb_flag=()
+av_flag=()
+if [ "$mode" = "desktop" ]; then
+  kb_flag=(--desktop)
+  av_flag=(--desktop)
+fi
+
 # ---- Step 1: screen ---------------------------------------------------------
 say "STEP 1/6: SCREEN TEST (5 rang, har rang 3 second)"
 if has_screen && ask_skip "Screen test"; then
@@ -80,7 +97,7 @@ fi
 # ---- Step 2: keyboard + trackpad -------------------------------------------
 say "STEP 2/6: KEYBOARD + TRACKPAD TEST"
 if has_screen && ask_skip "Keyboard/Trackpad test"; then
-  python3 "$AUDIT/hwtests.py" keyboard --out "$WORK/keyboard.json"
+  python3 "$AUDIT/hwtests.py" keyboard --out "$WORK/keyboard.json" "${kb_flag[@]}"
 else
   warn "Step 2 skip hua"
 fi
@@ -88,22 +105,34 @@ fi
 # ---- Step 3: speaker, mic, webcam, fingerprint ------------------------------
 say "STEP 3/6: SPEAKER + MIC + WEBCAM + FINGERPRINT"
 if ask_skip "Audio/Video test"; then
-  python3 "$AUDIT/hwtests.py" av --out "$WORK/av.json"
+  python3 "$AUDIT/hwtests.py" av --out "$WORK/av.json" "${av_flag[@]}"
 else
   warn "Step 3 skip hua"
 fi
 
 # ---- Step 4: manual physical checklist --------------------------------------
 say "STEP 4/6: MANUAL PHYSICAL CHECKLIST (Haan / Nahi)"
-questions=(
-  "1. Body par scratch / dent hai?"
-  "2. Hinges dheelay / awaz karte hain?"
-  "3. Bottom ke screws par sticker phata hua hai? (Matlab laptop khula hua hai)"
-  "4. Charger ki wire kati hui / joint lagi hui hai?"
-  "5. Keyboard ke koi button dabane me sakht hain?"
-  "6. Screen ke kinaron par halki roshni leak ho rahi hai?"
-  "7. Fan se ajeeb awaz aa rahi hai?"
-)
+if [ "$mode" = "desktop" ]; then
+  questions=(
+    "1. Case par dent / zang / toot phoot hai?"
+    "2. Case ke screws ya seal khule hue lagte hain (pehle khola gaya)?"
+    "3. Power supply se jalne ki boo / bhinbhinahat / chingari?"
+    "4. Aage ya peeche ki koi USB / audio / video port dheeli ya kharab hai?"
+    "5. Fans (CPU / case) se ajeeb awaz aa rahi hai?"
+    "6. Screen / monitor (All-in-One ho to) me line, dhabba ya roshni leak?"
+    "7. Andar bohat dhool, gandgi ya paani / zang ke nishan?"
+  )
+else
+  questions=(
+    "1. Body par scratch / dent hai?"
+    "2. Hinges dheelay / awaz karte hain?"
+    "3. Bottom ke screws par sticker phata hua hai? (Matlab laptop khula hua hai)"
+    "4. Charger ki wire kati hui / joint lagi hui hai?"
+    "5. Keyboard ke koi button dabane me sakht hain?"
+    "6. Screen ke kinaron par halki roshni leak ho rahi hai?"
+    "7. Fan se ajeeb awaz aa rahi hai?"
+  )
+fi
 ans=()
 for q in "${questions[@]}"; do
   if ask_yn "$q"; then ans+=(1); else ans+=(0); fi
@@ -115,9 +144,13 @@ read -r -p "Dukandaar kehta hai laptop: 1 = Naya, 2 = Used, Enter = pata nahi: "
 read -r -p "Dukandaar ke mutabiq laptop kis saal ka hai? (jaise 2023): " claimed_year
 read -r -p "Dukandaar kitni qeemat maang raha hai? (Rs): " asking_price
 read -r -p "Is model ki BEHTREEN halat me market qeemat? (Rs, OLX/dukan se): " base_price
-read -r -p "Charger ke label par kitne Watt likha hai? (jaise 65): " charger_watt
-read -r -p "Laptop ko kitne Watt ka charger chahiye? (laptop ke neeche sticker/spec): " required_watt
-read -r -p "Laptop ke neeche sticker par Serial Number kya likha hai? " sticker_serial
+charger_watt=""
+required_watt=""
+if [ "$mode" = "laptop" ]; then
+  read -r -p "Charger ke label par kitne Watt likha hai? (jaise 65): " charger_watt
+  read -r -p "Laptop ko kitne Watt ka charger chahiye? (laptop ke neeche sticker/spec): " required_watt
+fi
+read -r -p "Machine par sticker me Serial Number kya likha hai? (nahi hai to Enter): " sticker_serial
 
 A1="${ans[0]}" A2="${ans[1]}" A3="${ans[2]}" A4="${ans[3]}" A5="${ans[4]}" A6="${ans[5]}" A7="${ans[6]}" \
   COND="$cond_in" CYEAR="$claimed_year" ASK="$asking_price" BASE_P="$base_price" CW="$charger_watt" \
@@ -151,7 +184,9 @@ PY
 say "STEP 5/6: PHOTO PROOF (4 tasveerein)"
 echo "Phone se tasveer USB cable / Bluetooth / pendrive ke zariye is laptop par lein,"
 echo "ya Reports folder me seedha copy kar den: $REPORTS"
-for pair in "Front:Samne ki (Front)" "Back:Peeche ki (Back)" "Bottom:Neeche ki (Bottom)" "Serial:Serial Sticker ki"; do
+bottom_label="Neeche ki (Bottom)"
+[ "$mode" = "desktop" ] && bottom_label="Case ke andar ki (Inside)"
+for pair in "Front:Samne ki (Front)" "Back:Peeche ki (Back)" "Bottom:$bottom_label" "Serial:Serial Sticker ki"; do
   key="${pair%%:*}"
   label="${pair#*:}"
   dest="$REPORTS/Photo_${key}.jpg"
@@ -175,7 +210,7 @@ for f in screen keyboard av; do
   [ -f "$WORK/$f.json" ] && hw_args+=(--hw "$WORK/$f.json")
 done
 
-python3 "$AUDIT/audit.py" --out "$REPORTS" --manual "$WORK/manual.json" "${hw_args[@]}" \
+python3 "$AUDIT/audit.py" --out "$REPORTS" --manual "$WORK/manual.json" --mode "$mode" "${hw_args[@]}" \
   --stress-secs "${STRESS_SECS:-90}" || {
   warn "audit.py me masla aaya"
   exit 1

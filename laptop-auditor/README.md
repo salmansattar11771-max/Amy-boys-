@@ -1,6 +1,6 @@
 # Laptop Forensic Auditor Pro
 
-Bootable USB tool (Ubuntu live + Ventoy) that checks a used or new laptop in about 10 minutes
+Bootable USB tool (Ubuntu live + Ventoy) that checks a used or new laptop **or desktop PC** in about 10 minutes
 and writes an Urdu report (Markdown + PDF + QR code).
 
 ## Usage
@@ -9,6 +9,13 @@ and writes an Urdu report (Markdown + PDF + QR code).
 3. First time only, with internet: `cd /media/ubuntu/VENTOY && bash setup.sh`
    (packages, Ollama and the AI model are cached on the USB for later offline boots).
 4. `bash run.sh`  and follow the 6 steps. Reports are saved in `Reports/`.
+
+## Laptop and desktop
+The type is detected from the DMI chassis type (fallback: is there a battery?) and you can override it
+at the start of `run.sh`. Desktop mode drops battery / charger / trackpad / hinges, uses its own 7
+physical questions (case, opened screws, PSU smell, ports, fans, display, dust/water), checks every
+internal drive (not just the first), and treats BIOS placeholders ("To be filled by O.E.M.") as a
+mild suspicion only, because assembled PCs normally have them. Force it with `--mode desktop|laptop`.
 
 ## How it decides
 Python rules decide OK / SHAK / KHARAB and the 0-100 score. The AI (Ollama) only explains the
@@ -20,7 +27,7 @@ SSD wipe state, LCD replacement. The report says this at the bottom: it is an es
 
 ## Develop / test without hardware
     pip install -r requirements.txt
-    python3 mock_data/make_mocks.py        # fake laptops: genuine_new, used_ok, repaired_fraud, desktop_no_battery
+    python3 mock_data/make_mocks.py        # fake machines: genuine_new, used_ok, repaired_fraud, desktop_ok, desktop_fraud, desktop_no_battery
     python -m pytest -q
     python Audit/audit.py --no-ai --mock mock_data/repaired_fraud/raw.json \
         --manual mock_data/repaired_fraud/manual.json --out out

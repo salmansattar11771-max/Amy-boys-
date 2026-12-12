@@ -1,0 +1,16 @@
+{
+ "mode": "desktop",
+ "answers": {
+  "q1": false,
+  "q2": false,
+  "q3": true,
+  "q4": false,
+  "q5": false,
+  "q6": false,
+  "q7": false
+ },
+ "claimed_condition": "new",
+ "claimed_year": 2024,
+ "asking_price": 90000,
+ "base_price": 85000
+}

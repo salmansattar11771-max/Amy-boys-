@@ -65,6 +65,16 @@ WEIGHTS = {
 CRITICAL = {"serial", "battery", "ssd", "charger", "thermal", "board", "sticker", "ramtest"}
 
 
+LAPTOP_TYPES = ("laptop", "notebook", "portable", "convertible", "detachable", "sub notebook", "hand held", "tablet")
+DESKTOP_TYPES = ("desktop", "tower", "all in one", "mini pc", "space-saving", "lunch box", "server",
+                 "pizza box", "small form factor", "stick pc", "low profile")
+MODE_NAME = {"laptop": "لیپ ٹاپ", "desktop": "ڈیسک ٹاپ"}
+# Checks that make no sense on a desktop are removed from the report (not shown as 'no data')
+INAPPLICABLE = {"laptop": set(), "desktop": {"battery", "charger"}}
+CRITICAL_DESKTOP = {"ssd", "thermal", "ramtest", "sticker"}
+WEIGHTS.update({"ssd2": 6, "ssd3": 4, "ssd4": 4})
+
+
 def today():
     """Today's date (override with AUDIT_TODAY=YYYY-MM-DD for tests)."""
     env = os.environ.get("AUDIT_TODAY")
@@ -97,13 +107,27 @@ def sh(cmd, timeout=30):
         return ""
 
 
+def internal_disks():
+    """Internal whole disks, NVMe first. The live USB stick (usb transport / removable) is skipped,
+    otherwise /dev/sda could be the Ventoy stick itself."""
+    disks = []
+    for line in sh("lsblk -dn -P -o NAME,TYPE,TRAN,RM").splitlines():
+        f = dict(re.findall(r'(\w+)="([^"]*)"', line))
+        if f.get("TYPE") == "disk" and f.get("TRAN") != "usb" and f.get("RM") != "1":
+            disks.append("/dev/" + f["NAME"])
+    disks.sort(key=lambda d: (0 if "nvme" in d else 1, d))
+    return disks
+
+
 def find_disk():
-    """Main internal disk: /dev/nvme0n1 first, then /dev/sda, then first disk lsblk shows."""
+    """Main internal disk (first of internal_disks); falls back to /dev/nvme0n1 or /dev/sda."""
+    disks = internal_disks()
+    if disks:
+        return disks[0]
     for dev in ("/dev/nvme0n1", "/dev/sda"):
         if os.path.exists(dev):
             return dev
-    name = sh("lsblk -dno NAME,TYPE | awk '$2==\"disk\"{print $1; exit}'").strip()
-    return "/dev/" + name if name else ""
+    return ""
 
 
 def cur_mhz():
@@ -181,6 +205,7 @@ def collect_raw(stress_secs=90, skip_net=False):
     raw["dmi_bios"] = sh(SUDO + "dmidecode -t bios")
     raw["dmi_board"] = sh(SUDO + "dmidecode -t baseboard")
     raw["dmi_memory"] = sh(SUDO + "dmidecode -t memory")
+    raw["dmi_chassis"] = sh(SUDO + "dmidecode -t chassis")
     raw["lscpu"] = sh("lscpu")
     raw["cpuinfo_model"] = sh("grep -m1 'model name' /proc/cpuinfo")
     raw["meminfo_kb"] = int((re.findall(r"MemTotal:\s+(\d+)", sh("cat /proc/meminfo")) or ["0"])[0])
@@ -191,6 +216,10 @@ def collect_raw(stress_secs=90, skip_net=False):
     raw["smart"] = sh("%ssmartctl -a %s" % (SUDO, disk)) if disk else ""
     raw["nvme_smart"] = sh("%snvme smart-log %s" % (SUDO, disk)) if "nvme" in disk else ""
     raw["lsblk"] = sh("lsblk -dno NAME,MODEL,SERIAL,SIZE,ROTA")
+    # other internal drives (desktops often have 2+): SMART only, up to 3 more
+    raw["extra_smart"] = [{"dev": d, "smart": sh("%ssmartctl -a %s" % (SUDO, d)),
+                           "nvme": sh("%snvme smart-log %s" % (SUDO, d)) if "nvme" in d else ""}
+                          for d in internal_disks() if d != disk][:3]
     raw["upower"] = sh("upower -d")
     raw["battery_uevent"] = read_uevent("/sys/class/power_supply/BAT*/uevent")
     raw["ac_uevent"] = read_uevent("/sys/class/power_supply/A*/uevent")
@@ -453,6 +482,24 @@ def parse_bios_date(text):
     return None
 
 
+def parse_chassis(text):
+    return kv(text).get("Type", "")
+
+
+def detect_mode(raw, manual=None):
+    """'laptop' or 'desktop': forced by manual['mode'], else DMI chassis type, else battery present."""
+    forced = (manual or {}).get("mode")
+    if forced in ("laptop", "desktop"):
+        return forced
+    t = parse_chassis(raw.get("dmi_chassis", "")).lower()
+    if any(k in t for k in LAPTOP_TYPES):
+        return "laptop"
+    if any(k in t for k in DESKTOP_TYPES):
+        return "desktop"
+    bat = parse_battery(raw.get("upower", ""), raw.get("battery_uevent", ""))
+    return "laptop" if bat["present"] else "desktop"
+
+
 def parse_all(raw):
     """Raw command text -> structured dict used by the rules."""
     p = {
@@ -495,7 +542,7 @@ def claimed_new(manual):
     return str(manual.get("claimed_condition", "")).strip().lower() in ("new", "naya", "نیا")
 
 
-def check_serial(p, manual):
+def check_serial(p, manual, mode="laptop"):
     name = "سیریل نمبر کراس چیک"
     s, b = p["system"], p["board"]
     sys_s, board_s = s.get("Serial Number", ""), b.get("Serial Number", "")
@@ -513,6 +560,10 @@ def check_serial(p, manual):
         sys_s or "—", board_s or "—", s.get("Manufacturer", "—"), s.get("Product Name", "—"))
     if not (sys_s or board_s):
         return finding("serial", name, NA, "DMI میں سیریل نمبر نہیں ملے (VM یا ڈیٹا نہیں پڑھا گیا)")
+    if mode == "desktop" and bad_fields:
+        return finding("serial", name, WARN,
+                       "خالی/ڈیفالٹ ویلیو: %s۔ اسمبلڈ (پرزے جوڑ کر بنائے) پی سی میں یہ عام ہے، برانڈڈ پی سی میں نہیں۔ %s"
+                       % ("، ".join(bad_fields), info), "Serial placeholders (assembled PC?)")
     if len(bad_fields) >= 2:
         return finding("serial", name, BAD,
                        "فیکٹری کے خالی/ڈیفالٹ ویلیو ملے: %s۔ بورڈ بدلا ہوا یا غیر پروگرام شدہ ہو سکتا ہے۔ %s"
@@ -566,11 +617,10 @@ def check_ram(p, manual):
     return finding("ram", name, OK, "کل %d GB۔ %s" % (total // 1024, info), "RAM %d GB" % (total // 1024))
 
 
-def check_ssd(p, manual):
-    name = "ایس ایس ڈی (SSD)"
-    s = p["ssd"]
+def check_ssd(p, manual, s=None, key="ssd", name="ایس ایس ڈی (SSD)"):
+    s = s or p["ssd"]
     if s["hours"] is None and s["pct_used"] is None:
-        return finding("ssd", name, NA, "SMART ڈیٹا نہیں ملا")
+        return finding(key, name, NA, "SMART ڈیٹا نہیں ملا")
     bad, warn = [], []
     if s["pct_used"] is not None and s["pct_used"] >= 80:
         bad.append("ڈرائیو %d%% استعمال ہو چکی" % s["pct_used"])
@@ -594,10 +644,10 @@ def check_ssd(p, manual):
         "%.1f" % s["tb_written"] if s["tb_written"] is not None else "—")
     short = "SSD %sh, %s cycles, %s%% used" % (s["hours"], s["cycles"], s["pct_used"])
     if bad:
-        return finding("ssd", name, BAD, "؛ ".join(bad + warn) + "۔ " + info, short)
+        return finding(key, name, BAD, "؛ ".join(bad + warn) + "۔ " + info, short)
     if warn:
-        return finding("ssd", name, WARN, "؛ ".join(warn) + "۔ " + info, short)
-    return finding("ssd", name, OK, info, short)
+        return finding(key, name, WARN, "؛ ".join(warn) + "۔ " + info, short)
+    return finding(key, name, OK, info, short)
 
 
 def check_unsafe(p, manual):
@@ -644,7 +694,7 @@ def check_battery(p, manual):
     return finding("battery", name, OK, info, short)
 
 
-def check_board(p, manual):
+def check_board(p, manual, mode="laptop"):
     name = "مدر بورڈ / بایوس"
     b, bios, d = p["board"], p["bios"], p["bios_date"]
     if not b and not bios:
@@ -652,7 +702,7 @@ def check_board(p, manual):
     probs, severe = [], False
     if is_placeholder(b.get("Manufacturer", "")):
         probs.append("بورڈ بنانے والی کمپنی 'To be filled' / خالی ہے")
-        if is_placeholder(p["system"].get("Serial Number", "")):
+        if is_placeholder(p["system"].get("Serial Number", "")) and mode == "laptop":
             severe = True
     if is_placeholder(bios.get("Version", "")):
         probs.append("بایوس ورژن خالی ہے")
@@ -899,7 +949,7 @@ def check_sticker(p, manual):
                    "Sticker serial MISMATCH")
 
 
-def check_hw(hw):
+def check_hw(hw, mode="laptop"):
     """Findings from the interactive tests (screen / keyboard / audio-video)."""
     out = []
     sc = hw.get("screen")
@@ -917,13 +967,13 @@ def check_hw(hw):
         probs = []
         if len(miss) > 0:
             probs.append("نہ دبنے والی کیز: %s" % " ".join(miss[:15]))
-        if not kb.get("scroll"):
+        if mode == "laptop" and not kb.get("scroll"):
             probs.append("2 انگلیوں کا اسکرول نہیں ملا")
-        if not kb.get("middle_click"):
+        if mode == "laptop" and not kb.get("middle_click"):
             probs.append("3 انگلیوں کا ٹیپ نہیں ملا")
         st = OK if not probs else (BAD if len(miss) > 3 else WARN)
-        out.append(finding("keyboard", "کی بورڈ / ٹریک پیڈ", st,
-                           "؛ ".join(probs) if probs else "تمام کیز اور ٹریک پیڈ ٹھیک چلے",
+        out.append(finding("keyboard", "کی بورڈ / ٹریک پیڈ" if mode == "laptop" else "کی بورڈ", st,
+                           "؛ ".join(probs) if probs else "تمام کیز اور ٹریک پیڈ ٹھیک چلے" if mode == "laptop" else "تمام کیز ٹھیک چلیں",
                            "Keyboard missing %d" % len(miss)))
     av = hw.get("av")
     if av is None:
@@ -934,7 +984,7 @@ def check_hw(hw):
             probs.append("اسپیکر سے آواز نہیں/ایک طرف سے آئی")
         if av.get("mic") is False:
             probs.append("مائیک ریکارڈنگ ٹھیک نہیں")
-        if av.get("webcam") is False:
+        if av.get("webcam") is False and mode == "laptop":
             probs.append("ویب کیم خراب/نہیں ملا")
         fp = av.get("fingerprint", {})
         fpt = "فنگر پرنٹ: %s" % ("ملا (%s)" % fp.get("model", "") if fp.get("found") else "USB پر نہیں ملا (اندرونی SPI سینسر ہو تو نظر نہیں آتا)")
@@ -955,11 +1005,26 @@ MANUAL_QUESTIONS = [
 ]
 
 
-def check_manual(manual):
+DESKTOP_QUESTIONS = [
+    ("q1", "کیس پر ڈینٹ / زنگ / ٹوٹ پھوٹ", "کیس پر ڈینٹ/زنگ: پی سی گرا یا نمی میں رہا ہو سکتا ہے، قیمت کم ہونی چاہیے۔"),
+    ("q2", "کیس کے اسکرو / سیل کھلے ہوئے", "اسکرو/سیل کھلے: پی سی پہلے کھولا جا چکا ہے، پرزے بدلے یا نکالے گئے ہو سکتے ہیں۔"),
+    ("q3", "پاور سپلائی سے جلنے کی بو / بھنبھناہٹ", "PSU سے بو/آواز: پاور سپلائی خراب ہو سکتی ہے، پورا سسٹم جل سکتا ہے، فوراً بدلوائیں۔"),
+    ("q4", "آگے/پیچھے کی کوئی پورٹ ڈھیلی یا خراب", "پورٹ ڈھیلی/خراب: مدر بورڈ یا فرنٹ پینل کی مرمت درکار ہو سکتی ہے۔"),
+    ("q5", "پنکھوں سے عجیب آواز", "پنکھے کی آواز: بیئرنگ خراب یا دھول، پنکھا/تھرمل پیسٹ بدلنا پڑ سکتا ہے۔"),
+    ("q6", "اسکرین / مانیٹر میں لائن، دھبہ یا روشنی کا اخراج", "ڈسپلے خرابی: آل اِن ون میں پینل بدلنا مہنگا ہوتا ہے۔"),
+    ("q7", "اندر بہت دھول، گندگی یا پانی/زنگ کے نشان", "اندر گندگی/پانی کے نشان: پرزے خراب ہونے یا شارٹ کا خطرہ۔"),
+]
+
+
+def questions_for(mode):
+    return DESKTOP_QUESTIONS if mode == "desktop" else MANUAL_QUESTIONS
+
+
+def check_manual(manual, mode="laptop"):
     """The 7 yes/no answers. 'yes' means a problem."""
     ans = manual.get("answers", {})
     out = []
-    for key, label, _impact in MANUAL_QUESTIONS:
+    for key, label, _impact in questions_for(mode):
         v = ans.get(key)
         if v is None:
             out.append(finding(key, label, NA, "جواب نہیں دیا گیا"))
@@ -973,27 +1038,37 @@ def check_manual(manual):
 # ----------------------------------------------------------------------------
 # Evaluation, value calculator, verdict
 # ----------------------------------------------------------------------------
-def evaluate(raw, manual=None, hw=None):
+def evaluate(raw, manual=None, hw=None, mode=None):
     manual = manual or {}
     hw = hw or {}
+    mode = mode or detect_mode(raw, manual)
     p = parse_all(raw)
     f = [
-        check_serial(p, manual), check_cpu(p, manual), check_ram(p, manual), check_ssd(p, manual),
-        check_battery(p, manual), check_board(p, manual), check_display(p, manual),
+        check_serial(p, manual, mode), check_cpu(p, manual), check_ram(p, manual), check_ssd(p, manual),
+        check_battery(p, manual), check_board(p, manual, mode), check_display(p, manual),
         check_gpu(p, manual, raw), check_ports(p, manual, raw), check_thermal(p, manual, raw),
         check_osdate(p, manual, raw), check_unsafe(p, manual), check_charger(p, manual),
         check_windows(p, manual, raw), check_mfgdate(p, manual), check_diskspeed(p, raw),
         check_ramtest(raw), check_sticker(p, manual),
     ]
-    f += check_hw(hw)
-    f += check_manual(manual)
+    for i, extra in enumerate(raw.get("extra_smart") or [], start=2):
+        fx = check_ssd(p, manual, parse_smart(extra.get("smart", ""), extra.get("nvme", "")),
+                       "ssd%d" % i, "ڈسک %d (%s)" % (i, extra.get("dev", "")))
+        if fx["status"] != NA:
+            f.append(fx)
+    f += check_hw(hw, mode)
+    f += check_manual(manual, mode)
+    aio = "all in one" in parse_chassis(raw.get("dmi_chassis", "")).lower()
+    f = [x for x in f if x["key"] not in INAPPLICABLE[mode]
+         and not (mode == "desktop" and x["key"] == "display" and not aio)]
     known = [x for x in f if x["status"] != NA]
     total_all = sum(x["weight"] for x in f)
     total = sum(x["weight"] for x in known)
     loss = sum(x["weight"] * LOSS[x["status"]] for x in known)
     score = round(100 * (1 - loss / total)) if total else None
     coverage = total / total_all if total_all else 0
-    critical = [x for x in f if x["key"] in CRITICAL and x["status"] == BAD]
+    crit_keys = CRITICAL if mode == "laptop" else CRITICAL_DESKTOP
+    critical = [x for x in f if (x["key"] in crit_keys or x["key"].startswith("ssd")) and x["status"] == BAD]
     if p["cpu"]["hypervisor"]:
         score = None
         verdict, reason = "NA", "یہ ورچوئل مشین ہے، اصل لیپ ٹاپ نہیں؛ یہ صرف سافٹ ویئر ٹیسٹ ہے"
@@ -1010,7 +1085,7 @@ def evaluate(raw, manual=None, hw=None):
         reason = "اسکور %d/100 اور کوئی سنگین خرابی نہیں" % score
         if any(x["status"] == WARN for x in f):
             reason += "؛ شک والے پرزوں پر قیمت کم کروائیں"
-    return {"parsed": p, "findings": f, "score": score, "coverage": round(coverage * 100),
+    return {"parsed": p, "findings": f, "mode": mode, "score": score, "coverage": round(coverage * 100),
             "verdict": verdict, "reason": reason}
 
 
@@ -1018,7 +1093,16 @@ VERDICT_TEXT = {"YES": "خریدیں (KHAREEDEN)", "NO": "ہرگز نہ خرید
                 "NA": "فیصلہ نہیں ہو سکتا (DATA KAM)"}
 
 
-def value_calc(findings, manual):
+MANUAL_CUTS = {
+    "laptop": (("q1", 5, "باڈی پر خراش/ڈینٹ"), ("q2", 6, "ہنجز ڈھیلے"), ("q3", 4, "لیپ ٹاپ پہلے کھلا ہوا"),
+               ("q5", 2, "کی بورڈ کے بٹن سخت"), ("q6", 5, "اسکرین سے روشنی کا اخراج"), ("q7", 3, "پنکھے کی آواز")),
+    "desktop": (("q1", 4, "کیس پر ڈینٹ/زنگ"), ("q2", 4, "پی سی پہلے کھلا ہوا"), ("q3", 10, "پاور سپلائی کا مسئلہ"),
+                ("q4", 3, "پورٹس خراب"), ("q5", 3, "پنکھے کی آواز"), ("q6", 5, "ڈسپلے کی خرابی"),
+                ("q7", 4, "اندر گندگی/نمی کے نشان")),
+}
+
+
+def value_calc(findings, manual, mode="laptop"):
     """Pakistan market value estimate. Needs the buyer's own 'base price' (same model, perfect)."""
     by = {x["key"]: x for x in findings}
     cuts = []
@@ -1036,13 +1120,11 @@ def value_calc(findings, manual):
         cut(15, "SSD کی حالت خراب / زیادہ استعمال")
     elif s and s["status"] == WARN:
         cut(5, "SSD کافی استعمال شدہ")
-    for key, pct, why in (("q1", 5, "باڈی پر خراش/ڈینٹ"), ("q2", 6, "ہنجز ڈھیلے"), ("q3", 4, "لیپ ٹاپ پہلے کھلا ہوا"),
-                          ("q5", 2, "کی بورڈ کے بٹن سخت"), ("q6", 5, "اسکرین سے روشنی کا اخراج"),
-                          ("q7", 3, "پنکھے کی آواز")):
+    for key, pct, why in MANUAL_CUTS[mode]:
         if by.get(key) and by[key]["status"] == WARN:
             cut(pct, why)
     c = by.get("charger")
-    if (c and c["status"] == BAD) or (by.get("q4") and by["q4"]["status"] == WARN):
+    if mode == "laptop" and ((c and c["status"] == BAD) or (by.get("q4") and by["q4"]["status"] == WARN)):
         cut(3, "چارجر مسئلہ (نیا اصل چارجر خریدنا پڑے گا)")
     for key, pct, why in (("serial", 10, "سیریل/بورڈ کے شکوک"), ("display", 4, "اسکرین بدلی ہوئی لگتی ہے"),
                           ("thermal", 6, "گرمی کا مسئلہ (پیسٹ/پنکھا)"), ("ram", 3, "RAM کا مسئلہ"),
@@ -1182,21 +1264,23 @@ def md_cell(s):
     return str(s).replace("|", "/").replace("\n", " ")
 
 
-def meta_of(p, raw):
+def meta_of(p, raw, mode="laptop"):
     s = p["system"]
     serial = s.get("Serial Number", "")
     safe = re.sub(r"[^A-Za-z0-9]", "", serial) if serial and not is_placeholder(serial) else "UNKNOWN"
     return {"manufacturer": s.get("Manufacturer", "—"), "model": s.get("Product Name", "—"),
-            "serial": serial or "—", "serial_safe": safe or "UNKNOWN", "date": today().isoformat()}
+            "serial": serial or "—", "serial_safe": safe or "UNKNOWN", "date": today().isoformat(),
+            "mode": mode, "mode_name": MODE_NAME[mode], "chassis": parse_chassis(raw.get("dmi_chassis", "")) or "—"}
 
 
-def build_report(raw, manual, hw, ai_text=None, result=None):
-    result = result or evaluate(raw, manual, hw)
+def build_report(raw, manual, hw, ai_text=None, result=None, mode=None):
+    result = result or evaluate(raw, manual, hw, mode)
     p, fl = result["parsed"], result["findings"]
-    meta = meta_of(p, raw)
-    val = value_calc(fl, manual)
+    mode = result["mode"]
+    meta = meta_of(p, raw, mode)
+    val = value_calc(fl, manual, mode)
     hidden = ["%s: %s" % (x["purza"], x["detail"]) for x in fl if x["status"] in (WARN, BAD) and not x["key"].startswith("q")]
-    impacts = {k: imp for k, _l, imp in MANUAL_QUESTIONS}
+    impacts = {k: imp for k, _l, imp in questions_for(mode)}
     manual_lines = []
     for x in fl:
         if x["key"] in impacts:
@@ -1217,7 +1301,8 @@ def build_report(raw, manual, hw, ai_text=None, result=None):
 def render_markdown(d):
     m = d["meta"]
     out = ["# لیپ ٹاپ فرانزک آڈٹ رپورٹ", "",
-           "**ماڈل:** %s %s | **سیریل:** %s | **تاریخ:** %s" % (m["manufacturer"], m["model"], m["serial"], m["date"]),
+           "**قسم:** %s (%s) | **ماڈل:** %s %s | **سیریل:** %s | **تاریخ:** %s"
+           % (m["mode_name"], m["chassis"], m["manufacturer"], m["model"], m["serial"], m["date"]),
            "", "**اسکور:** %s (ڈیٹا کوریج %s%%)" % (score_text(d["score"]), d["coverage"]), "",
            "| پرزہ | حیثیت | تفصیل (اصل نمبرز کے ساتھ) | خطرے کی سطح |", "|---|---|---|---|"]
     for x in d["findings"]:
@@ -1247,6 +1332,11 @@ def load_json(path):
 
 
 def run(args):
+    if args.detect_mode:
+        quick = {"dmi_chassis": sh(SUDO + "dmidecode -t chassis"), "upower": sh("upower -d"),
+                 "battery_uevent": read_uevent("/sys/class/power_supply/BAT*/uevent")}
+        print(detect_mode(quick))
+        return 0
     os.makedirs(args.out, exist_ok=True)
     manual = load_json(args.manual)
     hw = {}
@@ -1257,8 +1347,8 @@ def run(args):
     else:
         print("ڈیٹا جمع ہو رہا ہے ... (stress test میں %d سیکنڈ لگیں گے)" % args.stress_secs)
         raw = collect_raw(args.stress_secs, args.skip_net)
-    result = evaluate(raw, manual, hw)
-    meta = meta_of(result["parsed"], raw)
+    result = evaluate(raw, manual, hw, None if args.mode == "auto" else args.mode)
+    meta = meta_of(result["parsed"], raw, result["mode"])
     ai_text = None
     if not args.no_ai:
         print("AI سے وضاحت لی جا رہی ہے ... (چند منٹ لگ سکتے ہیں)")
@@ -1283,6 +1373,9 @@ def main(argv=None):
     ap.add_argument("--manual", help="manual.json (checklist answers + claims)")
     ap.add_argument("--hw", action="append", help="hardware test result json (repeatable)")
     ap.add_argument("--mock", help="raw.json to use instead of the real machine")
+    ap.add_argument("--mode", choices=["auto", "laptop", "desktop"], default="auto",
+                    help="machine type (auto = from DMI chassis / battery)")
+    ap.add_argument("--detect-mode", action="store_true", help="print laptop|desktop and exit")
     ap.add_argument("--no-ai", action="store_true")
     ap.add_argument("--model", help="force an Ollama model name")
     ap.add_argument("--stress-secs", type=int, default=90)

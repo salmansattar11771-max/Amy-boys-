@@ -88,7 +88,7 @@ KEY_ROWS = [
 ]
 
 
-def keyboard_test(out):
+def keyboard_test(out, trackpad=True):
     import tkinter as tk
     root = tk.Tk()
     root.title("Keyboard + Trackpad Test")
@@ -103,16 +103,17 @@ def keyboard_test(out):
             b = tk.Label(frame, text=label, width=w, height=2, relief="raised", bg="#dddddd", font=("DejaVu Sans", 9))
             b.grid(row=r, column=c, padx=2, pady=2)
             widgets.setdefault(sym.lower(), []).append((label, b))
-    seen_extra = {}
     tp = {"scroll": False, "middle_click": False, "left": False, "right": False}
-    pad = tk.Canvas(root, width=520, height=170, bg="#f4f4f4", highlightthickness=2, highlightbackground="#888")
-    pad.pack(pady=10)
-    pad.create_text(260, 20, text="ٹریک پیڈ ایریا: دو انگلیوں سے اسکرول، تین انگلیوں سے ٹیپ، ایک/دو انگلی کلک",
-                    font=("DejaVu Sans", 10))
     status = tk.Label(root, text="", font=("DejaVu Sans", 11))
     status.pack()
-    items = {k: pad.create_text(260, 55 + 28 * i, text="○ " + k, font=("DejaVu Sans", 11), fill="#888")
-             for i, k in enumerate(["2-finger scroll", "3-finger tap (middle click)", "left click", "right click"])}
+    pad, items = None, {}
+    if trackpad:                      # desktops have no trackpad: skip this area
+        pad = tk.Canvas(root, width=520, height=170, bg="#f4f4f4", highlightthickness=2, highlightbackground="#888")
+        pad.pack(pady=10)
+        pad.create_text(260, 20, text="ٹریک پیڈ ایریا: دو انگلیوں سے اسکرول، تین انگلیوں سے ٹیپ، ایک/دو انگلی کلک",
+                        font=("DejaVu Sans", 10))
+        items = {k: pad.create_text(260, 55 + 28 * i, text="○ " + k, font=("DejaVu Sans", 11), fill="#888")
+                 for i, k in enumerate(["2-finger scroll", "3-finger tap (middle click)", "left click", "right click"])}
 
     def mark(flag, name):
         tp[flag] = True
@@ -128,12 +129,13 @@ def keyboard_test(out):
         status.config(text="آخری key: %s" % e.keysym)
 
     root.bind("<KeyPress>", on_key)
-    pad.bind("<Button-4>", lambda e: mark("scroll", "2-finger scroll"))
-    pad.bind("<Button-5>", lambda e: mark("scroll", "2-finger scroll"))
-    pad.bind("<MouseWheel>", lambda e: mark("scroll", "2-finger scroll"))
-    pad.bind("<Button-2>", lambda e: mark("middle_click", "3-finger tap (middle click)"))
-    pad.bind("<Button-1>", lambda e: mark("left", "left click"))
-    pad.bind("<Button-3>", lambda e: mark("right", "right click"))
+    if pad is not None:
+        pad.bind("<Button-4>", lambda e: mark("scroll", "2-finger scroll"))
+        pad.bind("<Button-5>", lambda e: mark("scroll", "2-finger scroll"))
+        pad.bind("<MouseWheel>", lambda e: mark("scroll", "2-finger scroll"))
+        pad.bind("<Button-2>", lambda e: mark("middle_click", "3-finger tap (middle click)"))
+        pad.bind("<Button-1>", lambda e: mark("left", "left click"))
+        pad.bind("<Button-3>", lambda e: mark("right", "right click"))
     tk.Button(root, text="ختم کریں (Finish)", command=root.destroy, font=("DejaVu Sans", 12)).pack(pady=6)
     root.after(300000, root.destroy)  # safety: closes by itself after 5 minutes
     root.focus_force()
@@ -179,7 +181,7 @@ def fingerprint_info():
     return {"found": False, "model": ""}
 
 
-def av_test(out):
+def av_test(out, desktop=False):
     res = {}
     tmp = tempfile.mkdtemp()
     # speaker
@@ -201,7 +203,7 @@ def av_test(out):
     cams = sorted(glob.glob("/dev/video*"))
     if not cams:
         print("کوئی کیمرا ڈیوائس نہیں ملی")
-        res["webcam"] = False
+        res["webcam"] = None if desktop else False     # many desktops simply have no webcam
     else:
         shown = False
         for cam in cams[:2]:
@@ -234,11 +236,18 @@ def main(argv=None):
     ap.add_argument("what", choices=["screen", "keyboard", "av", "photo"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--out")
+    ap.add_argument("--desktop", action="store_true", help="desktop: no trackpad, webcam optional")
     a = ap.parse_args(argv)
     if a.what == "photo":
         photo(a.args[0], a.args[1])
     else:
-        {"screen": screen_test, "keyboard": keyboard_test, "av": av_test}[a.what](a.out or a.what + ".json")
+        out = a.out or a.what + ".json"
+        if a.what == "keyboard":
+            keyboard_test(out, trackpad=not a.desktop)
+        elif a.what == "av":
+            av_test(out, desktop=a.desktop)
+        else:
+            screen_test(out)
     return 0
 
 

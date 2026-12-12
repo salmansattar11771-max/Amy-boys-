@@ -1,0 +1,43 @@
+{
+ "collected_at": "2026-12-12T10:00:00",
+ "dmi_system": "# dmidecode 3.5\nHandle 0x0001, DMI type 1, 27 bytes\nSystem Information\n\tManufacturer: To Be Filled By O.E.M.\n\tProduct Name: To Be Filled By O.E.M.\n\tVersion: Not Specified\n\tSerial Number: To Be Filled By O.E.M.\n\tUUID: 03000200-0400-0500-0006-000700080009\n\tWake-up Type: Power Switch\n\tSKU Number: 09E7\n\tFamily: Latitude\n",
+ "dmi_bios": "Handle 0x0000, DMI type 0, 26 bytes\nBIOS Information\n\tVendor: American Megatrends Inc.\n\tVersion: 4602\n\tRelease Date: 02/10/2021\n\tROM Size: 32 MB\n",
+ "dmi_board": "Handle 0x0002, DMI type 2, 15 bytes\nBase Board Information\n\tManufacturer: ASUSTeK COMPUTER INC.\n\tProduct Name: PRIME B450M-A\n\tVersion: A00\n\tSerial Number: 190512345678\n",
+ "dmi_chassis": "Handle 0x0003, DMI type 3, 22 bytes\nChassis Information\n\tManufacturer: Dell Inc.\n\tType: Desktop\n",
+ "extra_smart": [
+  {
+   "dev": "/dev/sda",
+   "smart": "Device Model:     WDC WD10EZEX-08WN4A0\nSerial Number:    WD-WX12A34567\nRotation Rate:    7200 rpm\nID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE\n  5 Reallocated_Sector_Ct   0x0033   100   100   010    Pre-fail  Always       -       160\n  9 Power_On_Hours          0x0032   090   090   000    Old_age   Always       -       31000\n 12 Power_Cycle_Count       0x0032   099   099   000    Old_age   Always       -       4000\n197 Current_Pending_Sector  0x0032   100   100   000    Old_age   Always       -       8\n",
+   "nvme": ""
+  }
+ ],
+ "dmi_memory": "Handle 0x0010, DMI type 16, 23 bytes\nPhysical Memory Array\n\tMaximum Capacity: 64 GB\n\nHandle 0x0020, DMI type 17, 40 bytes\nMemory Device\n\tSize: 8 GB\n\tLocator: DIMM0\n\tType: DDR4\n\tSpeed: 3200 MT/s\n\tManufacturer: Samsung\n\tSerial Number: A1B2C3D4\n\tPart Number: M471A1K43DB1-CWE\n\nHandle 0x0021, DMI type 17, 40 bytes\nMemory Device\n\tSize: 8 GB\n\tLocator: DIMM1\n\tType: DDR4\n\tSpeed: 3200 MT/s\n\tManufacturer: Samsung\n\tSerial Number: A1B2C3D5\n\tPart Number: M471A1K43DB1-CWE\n\n",
+ "lscpu": "Architecture:                       x86_64\nCPU(s):                             12\nModel name:                         AMD Ryzen 5 3600 6-Core Processor\nThread(s) per core:                 2\nCore(s) per socket:                 6\nSocket(s):                          1\nCPU max MHz:                        4208.0000\nL2 cache:                           5 MiB (4 instances)\nL3 cache:                           32 MiB (2 instances)\n",
+ "cpuinfo_model": "model name\t: AMD Ryzen 5 3600 6-Core Processor",
+ "meminfo_kb": 15700000,
+ "lspci_vga": "0a:00.0 VGA compatible controller [0300]: NVIDIA Corporation TU117 [GeForce GTX 1650] [10de:1f82]",
+ "glxinfo": "OpenGL vendor string: NVIDIA Corporation\nOpenGL renderer string: NVIDIA GeForce GTX 1650/PCIe/SSE2",
+ "disk_dev": "/dev/nvme0n1",
+ "smart": "smartctl 7.4 2023-08-01 r5530 [x86_64-linux-6.8.0] (local build)\n=== START OF INFORMATION SECTION ===\nModel Number:                       WD Blue SN550 500GB\nSerial Number:                      NJ0AN12345678\nFirmware Version:                   41001B0\nNVMe Version:                       1.3\n\n=== START OF SMART DATA SECTION ===\nSMART overall-health self-assessment test result: PASSED\n\nSMART/Health Information (NVMe Log 0x02)\nCritical Warning:                   0x00\nTemperature:                        38 Celsius\nAvailable Spare:                    100%\nPercentage Used:                    8%\nData Units Read:                    1,234,567 [632 GB]\nData Units Written:                 48828125 [25.0 TB]\nPower Cycles:                       410\nPower On Hours:                     2,100\nUnsafe Shutdowns:                   30\nMedia and Data Integrity Errors:    0\n",
+ "nvme_smart": "",
+ "lsblk": "nvme0n1 SK_hynix_PC711 NJ0AN12345678 476.9G 0",
+ "upower": "",
+ "battery_uevent": "",
+ "ac_uevent": "",
+ "edid_hex": {},
+ "xrandr": "eDP-1 connected primary 1920x1080+0+0",
+ "lsusb": "Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub",
+ "lsusb_t": "/:  Bus 02.Port 1: Dev 1, Class=root_hub, Driver=xhci_hcd/4p, 10000M\n/:  Bus 01.Port 1: Dev 1, Class=root_hub, Driver=xhci_hcd/12p, 480M\n",
+ "lspci_all": "00:14.0 USB controller [0c03]: Intel Corporation Tiger Lake-LP USB 3.2 Gen 2x1 xHCI Host Controller\n00:14.3 Network controller [0280]: Intel Corporation Wi-Fi 6 AX201 [8086:a0f0] (rev 20)\n",
+ "rfkill": "0: phy0: Wireless LAN\n\tSoft blocked: no\n\tHard blocked: no\n",
+ "wifi_mbps": 85.3,
+ "msdm_key": "",
+ "os_install_epoch": 1741132800,
+ "disk_read_mbps": 2400.0,
+ "ramtest": "Loop 1/1:\n  Stuck Address       : ok\n  Random Value        : ok\nDone.\n",
+ "sensors_before": "coretemp-isa-0000\nAdapter: ISA adapter\nPackage id 0:  +41.0°C  (high = +100.0°C, crit = +100.0°C)\nCore 0:        +39.0°C  (high = +100.0°C, crit = +100.0°C)\nCore 1:        +38.0°C  (high = +100.0°C, crit = +100.0°C)\n\ndell_smm-virtual-0\nAdapter: Virtual device\nfan1:        2500 RPM\n",
+ "mhz_before": 800.0,
+ "stress_secs": 90,
+ "sensors_after": "coretemp-isa-0000\nAdapter: ISA adapter\nPackage id 0:  +96.0°C  (high = +100.0°C, crit = +100.0°C)\nCore 0:        +94.0°C  (high = +100.0°C, crit = +100.0°C)\nCore 1:        +93.0°C  (high = +100.0°C, crit = +100.0°C)\n\ndell_smm-virtual-0\nAdapter: Virtual device\nfan1:        0 RPM\n",
+ "mhz_after": 1300.0
+}

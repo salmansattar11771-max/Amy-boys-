@@ -103,8 +103,17 @@ def test_fraud_is_caught():
 
 def test_no_battery_does_not_crash():
     r, _, _ = run_scenario("desktop_no_battery")
+    assert r["mode"] == "desktop"                       # no battery + unknown chassis -> desktop
+    assert "battery" not in {f["key"] for f in r["findings"]}
+    assert r["verdict"] == "NA"                          # too little data to judge
+
+
+def test_laptop_without_battery_is_na_row():
+    raw, manual = make_mocks.build("genuine_new")
+    raw["upower"], raw["battery_uevent"] = "", ""
+    manual = {k: v for k, v in manual.items()}
+    r = audit.evaluate(raw, manual, mode="laptop")
     assert status_of(r, "battery") == "na"
-    assert r["verdict"] == "NA"          # too little data to judge
 
 
 def test_vm_is_not_judged():
@@ -207,3 +216,75 @@ def test_mock_files_are_up_to_date():
 def test_shell_syntax(script):
     r = subprocess.run(["bash", "-n", os.path.join(ROOT, script)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+# ---------------------------------------------------------------- desktop mode
+def test_detect_mode():
+    raw, _ = make_mocks.build("genuine_new")
+    assert audit.detect_mode(raw) == "laptop"
+    for kind, want in (("Desktop", "desktop"), ("Mini Tower", "desktop"), ("All In One", "desktop"),
+                       ("Convertible", "laptop"), ("Portable", "laptop")):
+        raw["dmi_chassis"] = make_mocks.chassis(kind)
+        assert audit.detect_mode(raw) == want, kind
+    raw["dmi_chassis"] = make_mocks.chassis("Other")     # unknown type: decided by the battery
+    assert audit.detect_mode(raw) == "laptop"            # battery present
+    raw["upower"], raw["battery_uevent"] = "", ""
+    assert audit.detect_mode(raw) == "desktop"
+    assert audit.detect_mode(raw, {"mode": "laptop"}) == "laptop"      # manual override wins
+
+
+def test_desktop_ok_has_no_laptop_rows_and_is_buyable():
+    r, _, _ = run_scenario("desktop_ok")
+    keys = {f["key"] for f in r["findings"]}
+    assert r["mode"] == "desktop" and not ({"battery", "charger", "display"} & keys)
+    assert status_of(r, "serial") == "warn"              # placeholders on a white-box PC: suspicion only
+    assert status_of(r, "board") == "ok"
+    assert r["verdict"] == "YES"
+
+
+def test_desktop_fraud_is_caught_on_both_disks():
+    r, _, _ = run_scenario("desktop_fraud")
+    assert status_of(r, "ssd") == "bad" and status_of(r, "ssd2") == "bad" and status_of(r, "thermal") == "bad"
+    assert r["verdict"] == "NO"
+
+
+def test_same_placeholders_are_worse_on_a_laptop():
+    raw, manual = make_mocks.build("desktop_ok")
+    raw["dmi_board"] = make_mocks.dmi_board("Default string", "Default string", "Default string")
+    assert status_of(audit.evaluate(raw, manual, mode="desktop"), "serial") == "warn"
+    assert status_of(audit.evaluate(raw, manual, mode="laptop"), "serial") == "bad"
+
+
+def test_desktop_questions_and_value_cuts():
+    r, _, manual = run_scenario("desktop_fraud")
+    labels = {f["key"]: f["purza"] for f in r["findings"]}
+    assert "پاور سپلائی" in labels["q3"] and "ہنجز" not in labels["q2"]
+    v = audit.value_calc(r["findings"], manual, "desktop")
+    assert any("پاور سپلائی" in why for _pct, why in v["cuts"])
+
+
+def test_desktop_ignores_trackpad_and_missing_webcam():
+    hw = {"keyboard": {"missing_keys": [], "scroll": False, "middle_click": False},
+          "av": {"speaker": True, "mic": True, "webcam": False, "fingerprint": {"found": False}}}
+    f = {x["key"]: x["status"] for x in audit.check_hw(hw, "desktop")}
+    assert f["keyboard"] == "ok" and f["avtest"] == "ok"
+    f = {x["key"]: x["status"] for x in audit.check_hw(hw, "laptop")}
+    assert f["keyboard"] == "warn" and f["avtest"] == "warn"
+
+
+def test_internal_disks_skip_the_live_usb(monkeypatch):
+    out = ('NAME="sda" TYPE="disk" TRAN="usb" RM="1"\nNAME="sdb" TYPE="disk" TRAN="sata" RM="0"\n'
+           'NAME="nvme0n1" TYPE="disk" TRAN="nvme" RM="0"\nNAME="loop0" TYPE="loop" TRAN="" RM="0"\n')
+    monkeypatch.setattr(audit, "sh", lambda cmd, timeout=30: out)
+    assert audit.internal_disks() == ["/dev/nvme0n1", "/dev/sdb"]
+    assert audit.find_disk() == "/dev/nvme0n1"
+
+
+def test_cli_mode_flag_and_report_mentions_mode(tmp_path):
+    base = os.path.join(ROOT, "mock_data", "desktop_ok")
+    cmd = [sys.executable, os.path.join(ROOT, "Audit", "audit.py"), "--no-ai", "--out", str(tmp_path),
+           "--mock", os.path.join(base, "raw.json"), "--manual", os.path.join(base, "manual.json"), "--mode", "desktop"]
+    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "AUDIT_TODAY": "2026-12-12"})
+    assert r.returncode == 0, r.stderr
+    md = (tmp_path / "Hardware_Report_Ultra.md").read_text(encoding="utf-8")
+    assert "ڈیسک ٹاپ" in md

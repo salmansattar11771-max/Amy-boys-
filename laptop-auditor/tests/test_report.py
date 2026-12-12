@@ -50,3 +50,9 @@ def test_qr_payload_is_short_ascii():
 def test_no_battery_report_builds(tmp_path):
     pdf, _ = report_maker.make_pdf(report_data("desktop_no_battery"), str(tmp_path))
     assert os.path.exists(pdf)
+
+
+def test_desktop_report_builds(tmp_path):
+    pdf, _ = report_maker.make_pdf(report_data("desktop_fraud"), str(tmp_path))
+    assert os.path.exists(pdf)
+    assert "DESKTOP" in report_maker.build_qr_payload(report_data("desktop_fraud"))
