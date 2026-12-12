@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+report_maker.py - builds the Urdu PDF + QR code from report.json (written by audit.py)
+
+Output (in --out):
+  Laptop_Report_[SERIAL]_[DATE].pdf   page 1: model / serial / date / score / verdict
+                                      then the table, sections, AI note, photos, QR code
+  QR_Code.png                         QR with a short summary (works offline)
+
+Note: a QR code can only hold ~1 KB of text, so it carries the SUMMARY (model, serial,
+score, verdict, main problems). The complete report is the PDF.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from fpdf import FPDF
+from fpdf.fonts import FontFace
+
+PHOTO_NAMES = [("Photo_Front.jpg", "سامنے کی تصویر"), ("Photo_Back.jpg", "پیچھے کی تصویر"),
+               ("Photo_Bottom.jpg", "نیچے کی تصویر"), ("Photo_Serial.jpg", "سیریل اسٹیکر کی تصویر")]
+
+URDU_FONTS = ["/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
+              "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+URDU_FONTS_BOLD = ["/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf",
+                   "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf",
+                   "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+LATIN_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+LATIN_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+COLORS = {"ok": (198, 239, 206), "warn": (255, 235, 156), "bad": (255, 199, 206), "na": (230, 230, 230)}
+VERDICT_COLOR = {"YES": (0, 128, 0), "NO": (192, 0, 0), "NA": (120, 120, 120)}
+VERDICT_EN = {"YES": "BUY (check the warnings first)", "NO": "DO NOT BUY", "NA": "UNDECIDED (not enough data)"}
+
+
+def first_existing(paths):
+    for p in paths:
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def build_qr_payload(d):
+    """Short ASCII summary (<= ~900 bytes) so every phone camera can read it."""
+    m = d["meta"]
+    lines = ["LAPTOP FORENSIC AUDIT", "Model: %s %s" % (m["manufacturer"], m["model"]),
+             "Serial: %s" % m["serial"], "Date: %s" % m["date"],
+             "Score: %s" % ("%s/100" % d["score"] if d["score"] is not None else "n/a"),
+             "Verdict: %s" % VERDICT_EN[d["verdict"]], "Issues:"]
+    n = 0
+    for f in d["findings"]:
+        if f["status"] in ("bad", "warn") and n < 12:
+            lines.append("%s %s" % ("[X]" if f["status"] == "bad" else "[?]", f.get("short", f["key"])))
+            n += 1
+    if n == 0:
+        lines.append("none found")
+    lines.append("(estimate, not legal proof)")
+    text = "\n".join(lines)
+    return text.encode("ascii", "replace").decode("ascii")[:1000]
+
+
+def make_qr(payload, path):
+    """qrencode first (as requested), python 'qrcode' module as fallback."""
+    if shutil.which("qrencode"):
+        r = subprocess.run(["qrencode", "-o", path, "-l", "M", "-s", "6", "-m", "2"],
+                           input=payload.encode(), capture_output=True)
+        if r.returncode == 0 and os.path.exists(path):
+            return path
+    try:
+        import qrcode
+        qrcode.make(payload).save(path)
+        return path
+    except Exception as exc:
+        print("QR نہیں بن سکا: %s" % exc, file=sys.stderr)
+        return None
+
+
+class UrduPDF(FPDF):
+    def footer(self):
+        self.set_y(-12)
+        self.set_font("Urdu", size=8)
+        self.set_text_color(120, 120, 120)
+        self.cell(0, 6, "Laptop Forensic Auditor Pro  |  %d" % self.page_no(), align="C")
+        self.set_text_color(0, 0, 0)
+
+
+def make_pdf(d, out_dir, photos_dir=None):
+    font = first_existing(URDU_FONTS)
+    if not font:
+        raise RuntimeError("Urdu font نہیں ملا: 'sudo apt install fonts-noto-core' چلائیں")
+    bold = first_existing(URDU_FONTS_BOLD) or font
+    pdf = UrduPDF(format="A4")
+    pdf.set_auto_page_break(auto=True, margin=16)
+    pdf.add_font("Urdu", "", font)
+    pdf.add_font("Urdu", "B", bold)
+    if os.path.exists(LATIN_FONT):          # fallback for Latin letters / digits missing in the Urdu font
+        pdf.add_font("Latin", "", LATIN_FONT)
+        pdf.add_font("Latin", "B", LATIN_BOLD if os.path.exists(LATIN_BOLD) else LATIN_FONT)
+        pdf.set_fallback_fonts(["Latin"])
+    pdf.set_text_shaping(True)
+    pdf.set_title("Laptop Forensic Audit")
+    m = d["meta"]
+    W = pdf.w - pdf.l_margin - pdf.r_margin
+
+    def line(text, size=11, style="", align="R", h=7, color=(0, 0, 0)):
+        pdf.set_font("Urdu", style, size)
+        pdf.set_text_color(*color)
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(W, h, text, align=align, new_x="LMARGIN", new_y="NEXT")
+        pdf.set_text_color(0, 0, 0)
+
+    def heading(text):
+        pdf.ln(3)
+        pdf.set_fill_color(30, 60, 114)
+        pdf.set_font("Urdu", "B", 13)
+        pdf.set_text_color(255, 255, 255)
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(W, 9, text, align="R", fill=True, new_x="LMARGIN", new_y="NEXT")
+        pdf.set_text_color(0, 0, 0)
+        pdf.ln(1)
+
+    # ---------- page 1 ----------
+    pdf.add_page()
+    line("لیپ ٹاپ فرانزک آڈٹ رپورٹ", 20, "B", "C", 12, (30, 60, 114))
+    pdf.ln(2)
+    pdf.set_fill_color(240, 244, 250)
+    # label and value in separate cells: Latin values (serials, dates) mixed with Urdu in one
+    # run get scrambled by the bidi algorithm
+    for label, value in (("ماڈل", "%s %s" % (m["manufacturer"], m["model"])), ("سیریل نمبر", m["serial"]),
+                         ("تاریخ", m["date"])):
+        pdf.set_x(pdf.l_margin)
+        pdf.set_font("Urdu", "", 13)
+        pdf.cell(W - 38, 9, str(value), align="R")
+        pdf.set_font("Urdu", "B", 13)
+        pdf.cell(38, 9, label + ":", align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(4)
+    score = "%s/100" % d["score"] if d["score"] is not None else "نامکمل"
+    line("اسکور: %s   (ڈیٹا کوریج %s%%)" % (score, d["coverage"]), 15, "B", "R", 10)
+    line(d["verdict_text"], 18, "B", "C", 14, VERDICT_COLOR[d["verdict"]])
+    line(d["reason"], 11, "", "C", 7)
+    pdf.ln(3)
+    line(d["disclaimer"], 9, "", "R", 5, (110, 110, 110))
+
+    # ---------- table ----------
+    heading("جائزے کی تفصیل")
+    pdf.set_font("Urdu", "", 9)
+    head = FontFace(emphasis="BOLD", color=(255, 255, 255), fill_color=(60, 60, 60))
+    with pdf.table(col_widths=(16, 98, 22, 54), text_align=("CENTER", "RIGHT", "CENTER", "RIGHT"),
+                   line_height=5, headings_style=head, width=W) as table:
+        row = table.row()
+        for h in ("خطرہ", "تفصیل", "حیثیت", "پرزہ"):
+            row.cell(h)
+        for f in d["findings"]:
+            style = FontFace(fill_color=COLORS[f["status"]])
+            row = table.row()
+            row.cell(f["risk"], style=style)
+            row.cell(f["detail"])
+            row.cell(f["status_plain"], style=style)
+            row.cell(f["purza"])
+
+    # ---------- sections ----------
+    heading("1) دکاندار نے کیا کیا چھپایا ہو سکتا ہے؟")
+    for t in d["hidden"]:
+        line("• " + t, 10, "", "R", 6)
+    heading("2) ہاتھ سے چیک لسٹ کا نتیجہ")
+    for t in d["manual_lines"]:
+        line("• " + t, 10, "", "R", 6)
+    heading("3) اصل مارکیٹ ویلیو (اندازہ)")
+    for t in d["value_lines"]:
+        line(t, 10, "", "R", 6)
+    heading("4) حتمی فیصلہ")
+    line(d["verdict_text"], 15, "B", "R", 9, VERDICT_COLOR[d["verdict"]])
+    line(d["reason"], 11, "", "R", 7)
+    if d.get("ai_text"):
+        heading("AI کی وضاحت (صرف تشریح)")
+        for t in d["ai_text"].splitlines():
+            if t.strip():
+                line(t.replace("**", "").replace("#", "").strip(), 10, "", "R", 6)
+
+    # ---------- photos ----------
+    photos_dir = photos_dir or out_dir
+    for fname, label in PHOTO_NAMES:
+        path = os.path.join(photos_dir, fname)
+        if not os.path.exists(path):
+            continue
+        try:
+            from PIL import Image, ImageOps
+            img = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+            img.thumbnail((1600, 1600))
+            tmp = os.path.join(tempfile.gettempdir(), "_pdf_" + fname)
+            img.save(tmp, "JPEG", quality=85)
+            pdf.add_page()
+            heading(label + "  (%s)" % fname)
+            ratio = img.height / img.width
+            w = min(W, (pdf.h - pdf.get_y() - 25) / ratio)
+            pdf.image(tmp, x=(pdf.w - w) / 2, y=pdf.get_y() + 2, w=w)
+        except Exception as exc:
+            print("تصویر %s شامل نہ ہو سکی: %s" % (fname, exc), file=sys.stderr)
+
+    # ---------- QR ----------
+    qr_path = make_qr(build_qr_payload(d), os.path.join(out_dir, "QR_Code.png"))
+    pdf.add_page()
+    heading("QR کوڈ")
+    if qr_path:
+        pdf.image(qr_path, x=(pdf.w - 70) / 2, y=pdf.get_y() + 4, w=70)
+        pdf.set_y(pdf.get_y() + 78)
+    line("موبائل کے کیمرے سے اسکین کریں: ماڈل، سیریل، اسکور اور اہم خرابیوں کا خلاصہ کھلے گا۔", 10, "", "C", 6)
+    line("(QR میں صرف خلاصہ آ سکتا ہے، مکمل رپورٹ یہی PDF ہے۔)", 9, "", "C", 6, (110, 110, 110))
+
+    pdf_path = os.path.join(out_dir, "Laptop_Report_%s_%s.pdf" % (m["serial_safe"], m["date"]))
+    pdf.output(pdf_path)
+    return pdf_path, qr_path
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Make the PDF + QR from report.json")
+    ap.add_argument("--report", default="Reports/report.json")
+    ap.add_argument("--out", help="output folder (default: folder of report.json)")
+    ap.add_argument("--photos", help="folder with Photo_*.jpg (default: same as --out)")
+    a = ap.parse_args(argv)
+    with open(a.report, encoding="utf-8") as fh:
+        data = json.load(fh)
+    out = a.out or os.path.dirname(os.path.abspath(a.report))
+    os.makedirs(out, exist_ok=True)
+    pdf_path, qr = make_pdf(data, out, a.photos)
+    print("PDF: %s" % pdf_path)
+    if qr:
+        print("QR : %s" % qr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

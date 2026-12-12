@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+Reports/
+Audit/cache/
+Audit/env.sh
+out/
+.pytest_cache/
+*.zip

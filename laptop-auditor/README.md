@@ -1,0 +1,30 @@
+# Laptop Forensic Auditor Pro
+
+Bootable USB tool (Ubuntu live + Ventoy) that checks a used or new laptop in about 10 minutes
+and writes an Urdu report (Markdown + PDF + QR code).
+
+## Usage
+1. Copy this folder to the Ventoy USB (`/media/ubuntu/VENTOY/`): `setup.sh`, `run.sh`, `Audit/`.
+2. Boot the laptop from the USB > Try Ubuntu > open a terminal.
+3. First time only, with internet: `cd /media/ubuntu/VENTOY && bash setup.sh`
+   (packages, Ollama and the AI model are cached on the USB for later offline boots).
+4. `bash run.sh`  and follow the 6 steps. Reports are saved in `Reports/`.
+
+## How it decides
+Python rules decide OK / SHAK / KHARAB and the 0-100 score. The AI (Ollama) only explains the
+result in Urdu and can never change a verdict. If Ollama is missing the report is still created.
+
+## Not 100% certain (shown as "shak", not "jali")
+Windows key (OEM key only exists on OEM laptops), charger watt (needs the label values you type),
+SSD wipe state, LCD replacement. The report says this at the bottom: it is an estimate, not proof.
+
+## Develop / test without hardware
+    pip install -r requirements.txt
+    python3 mock_data/make_mocks.py        # fake laptops: genuine_new, used_ok, repaired_fraud, desktop_no_battery
+    python -m pytest -q
+    python Audit/audit.py --no-ai --mock mock_data/repaired_fraud/raw.json \
+        --manual mock_data/repaired_fraud/manual.json --out out
+    python Audit/report_maker.py --report out/report.json
+
+GitHub Actions runs the same tests on every commit. Optional Telegram alert: add the repo secrets
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.

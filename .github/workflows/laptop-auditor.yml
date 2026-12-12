@@ -1,0 +1,66 @@
+name: Laptop Auditor tests
+
+on:
+  push:
+    paths:
+      - "laptop-auditor/**"
+      - ".github/workflows/laptop-auditor.yml"
+  pull_request:
+    paths:
+      - "laptop-auditor/**"
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: laptop-auditor
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: System packages (QR, Urdu fonts, shellcheck)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qrencode fonts-noto-core fonts-dejavu-core shellcheck
+
+      - name: Python packages
+        run: pip install -r requirements.txt
+
+      - name: Shell scripts lint
+        run: shellcheck -S warning run.sh setup.sh
+
+      - name: Mock data is up to date
+        run: |
+          python3 mock_data/make_mocks.py
+          git diff --exit-code mock_data/
+
+      - name: Unit tests (mock laptops, no hardware needed)
+        run: python -m pytest -q
+
+      - name: Build a sample report from the repaired_fraud mock
+        run: |
+          python Audit/audit.py --no-ai --out out \
+            --mock mock_data/repaired_fraud/raw.json --manual mock_data/repaired_fraud/manual.json
+          python Audit/report_maker.py --report out/report.json --out out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sample-report
+          path: laptop-auditor/out/
+
+      - name: Telegram alert (optional, needs repo secrets)
+        if: ${{ failure() && env.TG_TOKEN != '' }}
+        run: |
+          curl -s "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            -d chat_id="${TG_CHAT}" \
+            -d text="FAILED: ${GITHUB_REPOSITORY} @ ${GITHUB_SHA::7} - ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"

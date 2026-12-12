@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# =============================================================================
+# run.sh - Laptop Forensic Auditor Pro (single command)
+#
+#   Ventoy USB se boot > Try Ubuntu > Terminal:
+#       cd /media/ubuntu/VENTOY/ && bash run.sh
+#
+# Steps:  1 Screen  2 Keyboard+Trackpad  3 Speaker/Mic/Webcam/Fingerprint
+#         4 Manual checklist  5 Photo proof  6 Audit + PDF + QR + shutdown option
+# Skip a step: press Enter at the "Skip" prompt. Stress test length: STRESS_SECS=60 bash run.sh
+# =============================================================================
+set -u
+
+BASE="${AUDIT_BASE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+AUDIT="$BASE/Audit"
+REPORTS="$BASE/Reports"
+WORK="$(mktemp -d)"
+mkdir -p "$REPORTS"
+
+# env.sh is written by setup.sh (OLLAMA_MODELS path, AUDIT_MODEL)
+if [ -f "$AUDIT/env.sh" ]; then
+  # shellcheck source=/dev/null
+  . "$AUDIT/env.sh"
+fi
+
+say() { printf '\n\033[1;36m%s\033[0m\n' "$*"; }
+warn() { printf '\033[1;33m%s\033[0m\n' "$*"; }
+
+# ask_yn "question" -> exit status 0 = Haan, 1 = Nahi
+ask_yn() {
+  local a
+  while true; do
+    read -r -p "$1 (h=Haan / n=Nahi): " a || return 1
+    case "${a,,}" in
+      h | haan | han | y | yes) return 0 ;;
+      n | nahi | nahin | no) return 1 ;;
+    esac
+  done
+}
+
+# ask_skip "title" -> 0 = run the step, 1 = skip it
+ask_skip() {
+  local a
+  read -r -p "$1 - shuru karne ke liye Enter dabayen (skip karne ke liye 's' likhen): " a || return 1
+  [ "${a,,}" != "s" ]
+}
+
+has_screen() { [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }
+
+# ---- sanity checks ----------------------------------------------------------
+say "=== Laptop Forensic Auditor Pro ==="
+for tool in python3 dmidecode smartctl; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    warn "'$tool' install nahi hai. Pehle: bash $BASE/setup.sh"
+    if ask_yn "Abhi setup.sh chalayen?"; then
+      bash "$BASE/setup.sh"
+      if [ -f "$AUDIT/env.sh" ]; then
+        # shellcheck source=/dev/null
+        . "$AUDIT/env.sh"
+      fi
+    else
+      exit 1
+    fi
+    break
+  fi
+done
+sudo -v || {
+  warn "sudo chahiye (dmidecode / smartctl ke liye)"
+  exit 1
+}
+
+# ---- Step 1: screen ---------------------------------------------------------
+say "STEP 1/6: SCREEN TEST (5 rang, har rang 3 second)"
+if has_screen && ask_skip "Screen test"; then
+  python3 "$AUDIT/hwtests.py" screen --out "$WORK/screen.json"
+else
+  warn "Step 1 skip hua"
+fi
+
+# ---- Step 2: keyboard + trackpad -------------------------------------------
+say "STEP 2/6: KEYBOARD + TRACKPAD TEST"
+if has_screen && ask_skip "Keyboard/Trackpad test"; then
+  python3 "$AUDIT/hwtests.py" keyboard --out "$WORK/keyboard.json"
+else
+  warn "Step 2 skip hua"
+fi
+
+# ---- Step 3: speaker, mic, webcam, fingerprint ------------------------------
+say "STEP 3/6: SPEAKER + MIC + WEBCAM + FINGERPRINT"
+if ask_skip "Audio/Video test"; then
+  python3 "$AUDIT/hwtests.py" av --out "$WORK/av.json"
+else
+  warn "Step 3 skip hua"
+fi
+
+# ---- Step 4: manual physical checklist --------------------------------------
+say "STEP 4/6: MANUAL PHYSICAL CHECKLIST (Haan / Nahi)"
+questions=(
+  "1. Body par scratch / dent hai?"
+  "2. Hinges dheelay / awaz karte hain?"
+  "3. Bottom ke screws par sticker phata hua hai? (Matlab laptop khula hua hai)"
+  "4. Charger ki wire kati hui / joint lagi hui hai?"
+  "5. Keyboard ke koi button dabane me sakht hain?"
+  "6. Screen ke kinaron par halki roshni leak ho rahi hai?"
+  "7. Fan se ajeeb awaz aa rahi hai?"
+)
+ans=()
+for q in "${questions[@]}"; do
+  if ask_yn "$q"; then ans+=(1); else ans+=(0); fi
+done
+
+echo
+echo "Ab dukandaar ke daway aur kuch maloomat (jo nahi pata, sirf Enter dabayen):"
+read -r -p "Dukandaar kehta hai laptop: 1 = Naya, 2 = Used, Enter = pata nahi: " cond_in
+read -r -p "Dukandaar ke mutabiq laptop kis saal ka hai? (jaise 2023): " claimed_year
+read -r -p "Dukandaar kitni qeemat maang raha hai? (Rs): " asking_price
+read -r -p "Is model ki BEHTREEN halat me market qeemat? (Rs, OLX/dukan se): " base_price
+read -r -p "Charger ke label par kitne Watt likha hai? (jaise 65): " charger_watt
+read -r -p "Laptop ko kitne Watt ka charger chahiye? (laptop ke neeche sticker/spec): " required_watt
+read -r -p "Laptop ke neeche sticker par Serial Number kya likha hai? " sticker_serial
+
+A1="${ans[0]}" A2="${ans[1]}" A3="${ans[2]}" A4="${ans[3]}" A5="${ans[4]}" A6="${ans[5]}" A7="${ans[6]}" \
+  COND="$cond_in" CYEAR="$claimed_year" ASK="$asking_price" BASE_P="$base_price" CW="$charger_watt" \
+  RW="$required_watt" STICKER="$sticker_serial" \
+  python3 - "$WORK/manual.json" <<'PY'
+import json, os, sys
+
+def num(key):
+    v = os.environ.get(key, "").replace(",", "").strip()
+    try:
+        return float(v) if "." in v else int(v)
+    except ValueError:
+        return None
+
+cond = {"1": "new", "2": "used"}.get(os.environ.get("COND", "").strip(), "")
+data = {
+    "answers": {"q%d" % i: os.environ.get("A%d" % i) == "1" for i in range(1, 8)},
+    "claimed_condition": cond,
+    "claimed_year": num("CYEAR"),
+    "asking_price": num("ASK"),
+    "base_price": num("BASE_P"),
+    "charger_watt": num("CW"),
+    "required_watt": num("RW"),
+    "sticker_serial": os.environ.get("STICKER", "").strip(),
+}
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    json.dump(data, fh, ensure_ascii=False, indent=2)
+PY
+
+# ---- Step 5: photo proof ----------------------------------------------------
+say "STEP 5/6: PHOTO PROOF (4 tasveerein)"
+echo "Phone se tasveer USB cable / Bluetooth / pendrive ke zariye is laptop par lein,"
+echo "ya Reports folder me seedha copy kar den: $REPORTS"
+for pair in "Front:Samne ki (Front)" "Back:Peeche ki (Back)" "Bottom:Neeche ki (Bottom)" "Serial:Serial Sticker ki"; do
+  key="${pair%%:*}"
+  label="${pair#*:}"
+  dest="$REPORTS/Photo_${key}.jpg"
+  if [ -f "$dest" ]; then
+    echo "$label tasveer pehle se mojood hai: $dest"
+    continue
+  fi
+  read -r -p "$label tasveer ka path (drag-drop ya likhen; Enter = skip): " src
+  src="${src//\'/}"
+  if [ -n "$src" ] && [ -f "$src" ]; then
+    python3 "$AUDIT/hwtests.py" photo "$src" "$dest" || warn "Tasveer save nahi hui"
+  elif [ -n "$src" ]; then
+    warn "File nahi mili: $src"
+  fi
+done
+
+# ---- Step 6: audit + PDF + QR ----------------------------------------------
+say "STEP 6/6: AUDIT, REPORT, PDF aur QR CODE"
+hw_args=()
+for f in screen keyboard av; do
+  [ -f "$WORK/$f.json" ] && hw_args+=(--hw "$WORK/$f.json")
+done
+
+python3 "$AUDIT/audit.py" --out "$REPORTS" --manual "$WORK/manual.json" "${hw_args[@]}" \
+  --stress-secs "${STRESS_SECS:-90}" || {
+  warn "audit.py me masla aaya"
+  exit 1
+}
+python3 "$AUDIT/report_maker.py" --report "$REPORTS/report.json" --out "$REPORTS" --photos "$REPORTS" || {
+  warn "PDF nahi ban saka (fonts: sudo apt install fonts-noto-core)"
+  exit 1
+}
+
+say "TAYYAR! Reports folder: $REPORTS"
+ls -1 "$REPORTS"
+
+if ask_yn "Laptop abhi shutdown kar dein?"; then
+  sudo poweroff
+fi

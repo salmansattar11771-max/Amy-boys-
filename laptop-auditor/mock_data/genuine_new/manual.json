@@ -1,0 +1,18 @@
+{
+ "answers": {
+  "q1": false,
+  "q2": false,
+  "q3": false,
+  "q4": false,
+  "q5": false,
+  "q6": false,
+  "q7": false
+ },
+ "claimed_condition": "new",
+ "claimed_year": 2024,
+ "asking_price": 150000,
+ "base_price": 145000,
+ "charger_watt": 65,
+ "required_watt": 65,
+ "sticker_serial": "7XK3PQ3"
+}
