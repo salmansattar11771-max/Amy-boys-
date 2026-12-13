@@ -84,9 +84,9 @@ def denoise(src, dst):
         out = os.path.join(d, os.path.basename(src))
         if r.returncode == 0 and os.path.exists(out):
             shutil.copy(out, dst); return "DeepFilterNet"
-        print("DeepFilterNet failed:", (r.stderr or "")[-300:])
+        log("DeepFilterNet failed: " + ((r.stderr or "") + (r.stdout or ""))[-350:].replace("\n", " | "))
     except Exception as e:
-        print("DeepFilterNet unavailable:", e)
+        log("DeepFilterNet unavailable: " + repr(e)[:200])
     model = f"{OUT}/bd.rnnn"
     sh(["curl", "-sfL", "-o", model, "https://raw.githubusercontent.com/GregorR/rnnoise-models/master/beguiling-drafter-2018-08-30/bd.rnnn"], check=False)
     if os.path.exists(model) and os.path.getsize(model) > 1000:
@@ -187,7 +187,7 @@ sf.write(f"{OUT}/vocal_studio.wav", vocal_fx, SR, subtype="PCM_24")
 v_level = active_rms_db(vocal_fx); log(f"vocal level (speech RMS): {v_level:.1f} dBFS")
 
 # ------------------------------------------------------------------ 5. audience reactions ('wah wah') from the reference clip
-WAH = re.compile(r"واہ|وا|سبحان|ماشاء|ماشا|کیا بات|ارشاد|مکرر|زبردست|بہت خوب|اللہ")
+WAH = re.compile(r"واہ|سبحان|ماشاء|ماشا|کیا بات|ارشاد|مکرر|زبردست|بہت خوب|^[ہھو]{4,}$")
 def collect_reactions():
     clips = []
     for f in sorted(glob.glob("poetry/reactions/*.wav") + glob.glob("poetry/reactions/*.mp3")):
