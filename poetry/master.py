@@ -81,9 +81,9 @@ def denoise(src, dst):
     try:
         d = f"{OUT}/dfn"; os.makedirs(d, exist_ok=True)
         r = sh(["deepFilter", src, "-o", d], check=False)
-        out = os.path.join(d, os.path.basename(src))
-        if r.returncode == 0 and os.path.exists(out):
-            shutil.copy(out, dst); return "DeepFilterNet"
+        outs = sorted(glob.glob(os.path.join(d, "*.wav")), key=os.path.getmtime)
+        if r.returncode == 0 and outs:
+            shutil.copy(outs[-1], dst); return "DeepFilterNet"
         log("DeepFilterNet failed: " + ((r.stderr or "") + (r.stdout or ""))[-350:].replace("\n", " | "))
     except Exception as e:
         log("DeepFilterNet unavailable: " + repr(e)[:200])
@@ -202,25 +202,42 @@ def collect_reactions():
             segs, _ = m.transcribe(f"{OUT}/ref16.wav", language="ur", word_timestamps=True, vad_filter=False, beam_size=5)
             ws = [(w.start, w.end, w.word.strip()) for s in segs for w in (s.words or [])]
             REPORT["reference_words"] = [(round(a, 2), round(b, 2), t) for a, b, t in ws]
-            hits = [(a, b, t) for a, b, t in ws if WAH.search(t)]
-            log(f"reference: {len(ws)} words, {len(hits)} reaction-like words: {[(round(a,1), t) for a,b,t in hits][:12]}")
-            used = []
-            for a, b, t in hits:
-                s0, s1 = max(0, a - .12), min(len(ra) / SR, b + .45)
-                if any(abs(s0 - u) < .5 for u in used): continue
-                # skip if another non-reaction word overlaps the window (would contain the poet's voice)
-                if any((s < s1 and e > s0 and not WAH.search(tt)) for s, e, tt in ws): continue
-                used.append(s0); clips.append((f"ref_{s0:.1f}.wav", ra[int(s0 * SR):int(s1 * SR)]))
+            def reaction_like(t, d):
+                return bool(WAH.search(t)) or not re.search(r"[\u0600-\u06FF]", t) or d > 2.0
+            marks = [(a, b, t) for a, b, t in ws if reaction_like(t, b - a)]
+            groups = []
+            for a, b, t in marks:
+                if groups and a - groups[-1][1] < 0.3: groups[-1] = (groups[-1][0], b, groups[-1][2] + " " + t)
+                else: groups.append((a, b, t))
+            log(f"reference: {len(ws)} words, {len(groups)} audience-reaction spans: {[(round(a,1), round(b,1), t[:12]) for a,b,t in groups][:10]}")
+            for a, b, t in groups:
+                s0, s1 = max(0, a - .04), min(len(ra) / SR, b + .12)
+                if s1 - s0 > 4.6: s1 = s0 + 4.6
+                if any((min(e, s1) - max(s0, st_) > .15) for st_, e, tt in ws if not reaction_like(tt, e - st_)): continue
+                clips.append((f"ref_{s0:.1f}.wav", ra[int(s0 * SR):int(s1 * SR)]))
         except Exception as e:
             log(f"reference extraction failed: {repr(e)[:200]}")
-    return [(n, a) for n, a in clips if .5 <= len(a) / SR <= 4.5]
+    uniq = {}
+    for n, a in clips: uniq.setdefault(n, a)
+    return [(n, a) for n, a in uniq.items() if .3 <= len(a) / SR <= 4.8]
 
 
 reactions = collect_reactions()
-log(f"reaction clips available: {len(reactions)} -> {[n for n, _ in reactions][:8]}")
+log(f"reaction clips available: {len(reactions)} -> {[(n[:24], round(len(a)/SR,1)) for n, a in reactions][:8]}")
 os.makedirs("poetry/reactions_extracted", exist_ok=True)
 for n, a in reactions[:12]: sf.write(f"{OUT}/reaction_{n if n.endswith('.wav') else n + '.wav'}", a, SR)
+def composite(clips, need=1.6, gap=.25):
+    pool = sorted(clips, key=lambda c: -len(c[1])); out = []; short = [c for c in pool if len(c[1]) / SR < need]; long_ = [c for c in pool if len(c[1]) / SR >= need]
+    while short:
+        n, a = short.pop(0); name = n
+        while len(a) / SR < need and short:
+            n2, a2 = short.pop(); a = np.concatenate([a, np.zeros(int(gap * SR), dtype=np.float32), a2]); name += "+" + n2
+        out.append((name, a))
+    return sorted(long_ + out, key=lambda c: -len(c[1]))
+
+
 wah = np.zeros(len(vocal_fx) + SR, dtype=np.float32); placed = []
+reactions = composite(reactions) if reactions else reactions
 if reactions:
     ci = 0
     for p in pause_info:
