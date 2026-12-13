@@ -2,5 +2,10 @@
   "pause_odd": 1.5,
   "pause_even": 3.5,
   "wah_db": -14,
-  "target_lufs": -14
+  "target_lufs": -14,
+  "music_db": -9,
+  "duck_threshold": 0.06,
+  "duck_ratio": 3,
+  "duck_attack_ms": 20,
+  "duck_release_ms": 700
 }
