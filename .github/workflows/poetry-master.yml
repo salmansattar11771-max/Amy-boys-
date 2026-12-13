@@ -1,0 +1,64 @@
+name: Poetry auto-master
+on:
+  push:
+    paths:
+      - "poetry/input/**"
+      - "poetry/reference/**"
+      - "poetry/reactions/**"
+      - "poetry/config.json"
+  workflow_dispatch:
+    inputs:
+      demo_music:
+        description: "No song pushed yet? use a synthetic pad to demonstrate ducking"
+        default: "false"
+permissions:
+  contents: write
+jobs:
+  master:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install audio tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libsndfile1 curl
+          pip install -q "numpy<2" soundfile scipy matplotlib pedalboard faster-whisper
+      - name: Install DeepFilterNet (falls back to RNNoise if it fails)
+        continue-on-error: true
+        run: |
+          pip install -q torch==2.0.1 torchaudio==2.0.2 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q deepfilternet
+          deepFilter --help | head -3
+      - name: Master the poem
+        env:
+          DEMO_MUSIC: ${{ github.event.inputs.demo_music == 'true' && '1' || '0' }}
+        run: |
+          set -o pipefail
+          mkdir -p poetry/out
+          python poetry/master.py 2>&1 | tee poetry/out/run.log
+      - name: Keep the cut reaction clips for next runs
+        run: |
+          mkdir -p poetry/reactions
+          for f in poetry/out/reaction_ref_*.wav; do [ -e "$f" ] && cp "$f" "poetry/reactions/$(basename $f | sed 's/^reaction_//')"; done || true
+          git config user.name "poetry-bot"; git config user.email "bot@example.com"
+          git add poetry/reactions && git commit -m "reaction clips cut from the reference" || true
+          git pull --rebase origin main || true
+          git push origin HEAD:main || true
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: poetry-master
+          path: poetry/out/
+      - name: Publish release
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          { grep -E "denoise engine|detected|whisper|reference:|reaction clips|assembled|vocal level|music|DONE|WARNING" poetry/out/run.log | head -30; } > poetry/out/notes.txt 2>&1 || echo "no log" > poetry/out/notes.txt
+          gh release create "poetry-${{ github.run_number }}" poetry/out/final_master*.wav poetry/out/final_master*.mp3 poetry/out/timeline.png poetry/out/report.json \
+            poetry/out/vocal_studio.wav poetry/out/vocal_assembled_dry.wav poetry/out/reactions_track.wav \
+            --title "Poetry master ${{ github.run_number }}" --notes-file poetry/out/notes.txt \
+            || gh release create "poetryfail-${{ github.run_number }}" --title "poetry failed" --notes-file poetry/out/notes.txt

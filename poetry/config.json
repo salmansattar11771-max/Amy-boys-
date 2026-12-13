@@ -1,0 +1,6 @@
+{
+  "pause_odd": 1.5,
+  "pause_even": 3.5,
+  "wah_db": -14,
+  "target_lufs": -14
+}
