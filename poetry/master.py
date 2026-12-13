@@ -298,6 +298,10 @@ else:
 fc += f";[mx]loudnorm=I={CFG['target_lufs']}:TP=-1.0:LRA=9[o]"
 sh(cmd + ["-filter_complex", fc, "-map", "[o]", "-ar", str(SR), "-c:a", "pcm_s24le", f"{OUT}/{final_name}.wav"])
 sh(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{OUT}/{final_name}.wav", "-c:a", "libmp3lame", "-b:a", "320k", f"{OUT}/{final_name}.mp3"])
+if music_src or os.getenv("DEMO_MUSIC") == "1":
+    sh(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{OUT}/_vocal_st.wav", "-i", f"{OUT}/_wah_st.wav", "-i", f"{OUT}/_music_st.wav", "-filter_complex",
+        f"[0:a]asplit=2[vkey][vmix];[2:a]volume=0dB[mu];[mu][vkey]sidechaincompress=threshold={CFG['duck_threshold']}:ratio={CFG['duck_ratio']}:attack={CFG['duck_attack_ms']}:release={CFG['duck_release_ms']}:makeup=1[md]",
+        "-map", "[md]", "-c:a", "pcm_s24le", f"{OUT}/music_ducked_stem.wav"], check=False)
 
 # ------------------------------------------------------------------ 7. report + timeline picture
 try:
