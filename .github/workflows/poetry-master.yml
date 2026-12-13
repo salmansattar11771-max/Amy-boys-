@@ -57,8 +57,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          { grep -E "denoise engine|detected|whisper|reference:|reaction clips|assembled|vocal level|music|DONE|WARNING" poetry/out/run.log | head -30; } > poetry/out/notes.txt 2>&1 || echo "no log" > poetry/out/notes.txt
-          gh release create "poetry-${{ github.run_number }}" poetry/out/final_master*.wav poetry/out/final_master*.mp3 poetry/out/timeline.png poetry/out/report.json \
-            poetry/out/vocal_studio.wav poetry/out/vocal_assembled_dry.wav poetry/out/reactions_track.wav $(ls poetry/out/music_ducked_stem.wav 2>/dev/null) \
-            --title "Poetry master ${{ github.run_number }}" --notes-file poetry/out/notes.txt \
-            || gh release create "poetryfail-${{ github.run_number }}" --title "poetry failed" --notes-file poetry/out/notes.txt
+          set +e
+          { grep -E "denoise engine|detected|whisper|reference:|reaction clips|assembled|vocal level|music|DONE|WARNING" poetry/out/run.log | head -30; } > poetry/out/notes.txt 2>&1
+          FILES=()
+          for f in poetry/out/final_master*.wav poetry/out/final_master*.mp3 poetry/out/timeline.png poetry/out/report.json poetry/out/vocal_studio.wav poetry/out/vocal_assembled_dry.wav poetry/out/reactions_track.wav poetry/out/music_ducked_stem.wav; do
+            [ -f "$f" ] && FILES+=("$f")
+          done
+          echo "files: ${FILES[@]}"
+          gh release create "poetry-${{ github.run_number }}" "${FILES[@]}" --title "Poetry master ${{ github.run_number }}" --notes-file poetry/out/notes.txt 2> poetry/out/gh_err.txt
+          RC=$?
+          if [ $RC -ne 0 ]; then
+            { echo; echo "RELEASE ERROR: $(cat poetry/out/gh_err.txt)"; } >> poetry/out/notes.txt
+            gh release create "poetryfail-${{ github.run_number }}" --title "poetry release failed" --notes-file poetry/out/notes.txt
+          fi
