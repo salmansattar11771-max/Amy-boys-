@@ -11,9 +11,9 @@
   ]
  ],
  "xfade": 0.15,
- "music_talk_rel": -17,
+ "music_talk_rel": -29,
  "music_gap_rel": -6,
- "last_line_extra": -4,
+ "last_line_extra": -8,
  "wah_rel": -6,
  "target_lufs": -14,
  "tp_limit": -1.5,
