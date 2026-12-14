@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# run.sh - Laptop Forensic Auditor Pro (single command)
+# run.sh - GHAZI & LUQMAN Forensic Auditor Pro (single command)
 #
 #   Ventoy USB se boot > Try Ubuntu > Terminal:
 #       cd /media/ubuntu/VENTOY/ && bash run.sh
@@ -14,7 +14,9 @@ set -u
 
 BASE="${AUDIT_BASE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 AUDIT="$BASE/Audit"
-REPORTS="$BASE/Reports"
+REPORTS_ROOT="$BASE/Reports"
+# every audit gets its own folder, so photos / reports of different machines never overwrite each other
+REPORTS="$REPORTS_ROOT/$(date +%Y%m%d_%H%M%S)"
 WORK="$(mktemp -d)"
 mkdir -p "$REPORTS"
 
@@ -49,7 +51,7 @@ ask_skip() {
 has_screen() { [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }
 
 # ---- sanity checks ----------------------------------------------------------
-say "=== Laptop Forensic Auditor Pro ==="
+say "=== GHAZI & LUQMAN  |  Forensic Auditor Pro (Laptop + Desktop) ==="
 for tool in python3 dmidecode smartctl; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     warn "'$tool' install nahi hai. Pehle: bash $BASE/setup.sh"
@@ -108,6 +110,13 @@ if ask_skip "Audio/Video test"; then
   python3 "$AUDIT/hwtests.py" av --out "$WORK/av.json" "${av_flag[@]}"
 else
   warn "Step 3 skip hua"
+fi
+
+say "STEP 3b/6: USB PORTS KA ASLI TEST (optional, doosri pendrive chahiye)"
+if ask_skip "USB ports test"; then
+  python3 "$AUDIT/hwtests.py" usb --out "$WORK/usb.json"
+else
+  warn "USB test skip hua"
 fi
 
 # ---- Step 4: manual physical checklist --------------------------------------
@@ -206,11 +215,11 @@ done
 # ---- Step 6: audit + PDF + QR ----------------------------------------------
 say "STEP 6/6: AUDIT, REPORT, PDF aur QR CODE"
 hw_args=()
-for f in screen keyboard av; do
+for f in screen keyboard av usb; do
   [ -f "$WORK/$f.json" ] && hw_args+=(--hw "$WORK/$f.json")
 done
 
-python3 "$AUDIT/audit.py" --out "$REPORTS" --manual "$WORK/manual.json" --mode "$mode" "${hw_args[@]}" \
+python3 "$AUDIT/audit.py" --out "$REPORTS" --manual "$WORK/manual.json" --mode "$mode" --history "$REPORTS_ROOT/history.csv" "${hw_args[@]}" \
   --stress-secs "${STRESS_SECS:-90}" || {
   warn "audit.py me masla aaya"
   exit 1
@@ -220,7 +229,8 @@ python3 "$AUDIT/report_maker.py" --report "$REPORTS/report.json" --out "$REPORTS
   exit 1
 }
 
-say "TAYYAR! Reports folder: $REPORTS"
+say "TAYYAR! Is machine ki report: $REPORTS"
+echo "Tamam machines ka khulasa: $REPORTS_ROOT/history.csv"
 ls -1 "$REPORTS"
 
 if ask_yn "Laptop abhi shutdown kar dein?"; then

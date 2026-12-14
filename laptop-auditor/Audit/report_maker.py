@@ -49,7 +49,7 @@ def first_existing(paths):
 def build_qr_payload(d):
     """Short ASCII summary (<= ~900 bytes) so every phone camera can read it."""
     m = d["meta"]
-    lines = ["%s FORENSIC AUDIT" % m.get("mode", "laptop").upper(), "Model: %s %s" % (m["manufacturer"], m["model"]),
+    lines = ["GHAZI & LUQMAN %s AUDIT" % m.get("mode", "laptop").upper(), "Model: %s %s" % (m["manufacturer"], m["model"]),
              "Serial: %s" % m["serial"], "Date: %s" % m["date"],
              "Score: %s" % ("%s/100" % d["score"] if d["score"] is not None else "n/a"),
              "Verdict: %s" % VERDICT_EN[d["verdict"]], "Issues:"]
@@ -86,7 +86,7 @@ class UrduPDF(FPDF):
         self.set_y(-12)
         self.set_font("Urdu", size=8)
         self.set_text_color(120, 120, 120)
-        self.cell(0, 6, "Laptop Forensic Auditor Pro  |  %d" % self.page_no(), align="C")
+        self.cell(0, 6, "GHAZI & LUQMAN Forensic Auditor Pro  |  %d" % self.page_no(), align="C")
         self.set_text_color(0, 0, 0)
 
 
@@ -104,7 +104,8 @@ def make_pdf(d, out_dir, photos_dir=None):
         pdf.add_font("Latin", "B", LATIN_BOLD if os.path.exists(LATIN_BOLD) else LATIN_FONT)
         pdf.set_fallback_fonts(["Latin"])
     pdf.set_text_shaping(True)
-    pdf.set_title("Laptop Forensic Audit")
+    pdf.set_title("GHAZI & LUQMAN Forensic Audit")
+    pdf.set_author("GHAZI & LUQMAN")
     m = d["meta"]
     W = pdf.w - pdf.l_margin - pdf.r_margin
 
@@ -127,7 +128,12 @@ def make_pdf(d, out_dir, photos_dir=None):
 
     # ---------- page 1 ----------
     pdf.add_page()
-    line("لیپ ٹاپ فرانزک آڈٹ رپورٹ", 20, "B", "C", 12, (30, 60, 114))
+    brand = d.get("brand", {"en": "GHAZI & LUQMAN", "ur": "غازی اور لقمان"})
+    pdf.set_font("Urdu", "B", 26)
+    pdf.set_text_color(30, 60, 114)
+    pdf.cell(W, 14, brand["en"], align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_text_color(0, 0, 0)
+    line("%s  |  فرانزک آڈٹ رپورٹ" % brand["ur"], 16, "B", "C", 10, (30, 60, 114))
     pdf.ln(2)
     pdf.set_fill_color(240, 244, 250)
     # label and value in separate cells: Latin values (serials, dates) mixed with Urdu in one
@@ -147,6 +153,11 @@ def make_pdf(d, out_dir, photos_dir=None):
     line(d["reason"], 11, "", "C", 7)
     pdf.ln(3)
     line(d["disclaimer"], 9, "", "R", 5, (110, 110, 110))
+    if d.get("raw_sha256"):
+        pdf.set_font("Urdu", "", 7)
+        pdf.set_text_color(130, 130, 130)
+        pdf.cell(W, 5, "Data fingerprint (SHA-256): %s" % d["raw_sha256"][:48], align="C", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_text_color(0, 0, 0)
 
     # ---------- table ----------
     heading("جائزے کی تفصیل")

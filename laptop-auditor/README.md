@@ -1,4 +1,4 @@
-# Laptop Forensic Auditor Pro
+# GHAZI & LUQMAN | Forensic Auditor Pro
 
 Bootable USB tool (Ubuntu live + Ventoy) that checks a used or new laptop **or desktop PC** in about 10 minutes
 and writes an Urdu report (Markdown + PDF + QR code).
@@ -16,6 +16,16 @@ at the start of `run.sh`. Desktop mode drops battery / charger / trackpad / hing
 physical questions (case, opened screws, PSU smell, ports, fans, display, dust/water), checks every
 internal drive (not just the first), and treats BIOS placeholders ("To be filled by O.E.M.") as a
 mild suspicion only, because assembled PCs normally have them. Force it with `--mode desktop|laptop`.
+
+## Checks (what the report covers)
+Serial / placeholder / chassis-serial cross-check, CPU consistency and **CPU launch year vs claimed year vs BIOS**,
+RAM (mix, size, memtester), SSD/HDD SMART (health, spare, wear, hours, cycles, unsafe shutdowns, **short self-test**,
+read speed) on **every internal drive**, battery (health, cycles, status), charger (label watts, **plugged-in but
+discharging**), BIOS/board tampering, display EDID (vendor, year, **checksum, native resolution**), GPU, ports/WiFi/
+Bluetooth, **real USB port test** (speed per port), heat + throttling, UEFI/Secure Boot/TPM, Windows OEM key,
+**previous user data and BSOD crash dumps**, install date vs SSD hours, 7 physical questions, photos.
+Every report carries a **SHA-256 fingerprint of the raw data**, and each audit goes in its own folder under
+`Reports/` plus one line in `Reports/history.csv` (compare machines later).
 
 ## How it decides
 Python rules decide OK / SHAK / KHARAB and the 0-100 score. The AI (Ollama) only explains the

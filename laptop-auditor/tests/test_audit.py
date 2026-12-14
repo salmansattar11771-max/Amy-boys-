@@ -59,7 +59,8 @@ ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_
 
 def test_parse_edid_roundtrip():
     e = audit.parse_edid(make_mocks.make_edid("BOE", 2023, 40, "NE140FHM-N61"))
-    assert e == {"vendor": "BOE", "week": 40, "year": 2023, "name": "NE140FHM-N61"}
+    assert (e["vendor"], e["week"], e["year"], e["name"]) == ("BOE", 40, 2023, "NE140FHM-N61")
+    assert e["checksum_ok"] is True and e["res"] == (1920, 1080)
     assert audit.parse_edid("zz") is None and audit.parse_edid("00" * 128) is None
 
 
@@ -136,7 +137,9 @@ def test_charger_rules():
     manual.update(charger_watt=65)
     assert status_of(audit.evaluate(raw, manual), "charger") == "ok"
     manual.update(charger_watt=None, required_watt=None)
-    assert status_of(audit.evaluate(raw, manual), "charger") == "na"
+    assert status_of(audit.evaluate(raw, manual), "charger") == "ok"        # plugged in and charging = works
+    raw["ac_uevent"] = "POWER_SUPPLY_ONLINE=0\n"
+    assert status_of(audit.evaluate(raw, manual), "charger") == "na"        # not plugged in: cannot judge
 
 
 def test_sticker_mismatch_is_bad():
@@ -288,3 +291,120 @@ def test_cli_mode_flag_and_report_mentions_mode(tmp_path):
     assert r.returncode == 0, r.stderr
     md = (tmp_path / "Hardware_Report_Ultra.md").read_text(encoding="utf-8")
     assert "ڈیسک ٹاپ" in md
+
+
+# ------------------------------------------------------------- advanced checks
+def mutate(name, **changes):
+    raw, manual = make_mocks.build(name)
+    raw.update(changes)
+    return raw, manual
+
+
+def test_smart_health_flags():
+    raw, manual = make_mocks.build("genuine_new")
+    raw["smart"] = raw["smart"].replace("PASSED", "FAILED!")
+    assert status_of(audit.evaluate(raw, manual), "ssd") == "bad"
+    raw, manual = make_mocks.build("genuine_new")
+    raw["smart"] = raw["smart"].replace("0x00", "0x04")
+    assert status_of(audit.evaluate(raw, manual), "ssd") == "bad"
+    raw, manual = make_mocks.build("genuine_new")
+    raw["smart"] = make_mocks.nvme_smart(12, 20, 0, 3, 1.2, spare=8)
+    assert status_of(audit.evaluate(raw, manual), "ssd") == "bad"
+
+
+def test_selftest():
+    assert status_of(run_scenario("genuine_new")[0], "selftest") == "ok"
+    assert status_of(run_scenario("repaired_fraud")[0], "selftest") == "bad"
+    raw, manual = mutate("genuine_new", selftest="")
+    assert status_of(audit.evaluate(raw, manual), "selftest") == "na"
+    raw, manual = mutate("genuine_new", selftest="# 1  Short offline  Self-test routine in progress  50%  12  -")
+    assert status_of(audit.evaluate(raw, manual), "selftest") == "na"
+
+
+def test_cpu_launch_year():
+    for model, year in (("11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz", 2020), ("Intel(R) Core(TM) i7-8550U CPU", 2017),
+                        ("Intel(R) Core(TM) i5-10210U CPU", 2019), ("Intel(R) Core(TM) i5-6200U CPU", 2015),
+                        ("Intel(R) Core(TM) i7-12700H", 2021), ("AMD Ryzen 5 3600 6-Core Processor", 2019),
+                        ("Intel(R) Celeron(R) N4020", None)):
+        assert audit.cpu_launch_year(model) == year, model
+
+
+def test_claim_older_than_cpu_is_impossible():
+    raw, manual = make_mocks.build("genuine_new")
+    manual["claimed_year"] = 2019                       # 11th Gen CPU did not exist in 2019
+    r = audit.evaluate(raw, manual)
+    assert status_of(r, "mfgdate") == "bad"
+
+
+def test_bios_older_than_cpu_launch_is_suspicious():
+    raw, manual = mutate("genuine_new", dmi_bios=make_mocks.dmi_bios("Dell Inc.", "1.0", "06/01/2018"))
+    manual["claimed_year"] = None
+    assert status_of(audit.evaluate(raw, manual), "mfgdate") == "warn"
+
+
+def test_edid_checksum_detects_tampering():
+    raw, manual = make_mocks.build("genuine_new")
+    h = raw["edid_hex"]["card0-eDP-1"]
+    raw["edid_hex"]["card0-eDP-1"] = h[:40] + "ff" + h[42:]           # flip a byte
+    assert status_of(audit.evaluate(raw, manual), "display") == "warn"
+
+
+def test_charger_plugged_but_discharging_is_bad():
+    r = run_scenario("repaired_fraud")[0]
+    assert status_of(r, "charger") == "bad"
+    raw, manual = make_mocks.build("genuine_new")
+    manual.update(charger_watt=65, required_watt=65)
+    raw["upower"] = raw["upower"].replace("state:                charging", "state:                discharging")
+    f = {x["key"]: x for x in audit.evaluate(raw, manual)["findings"]}
+    assert f["charger"]["status"] == "bad" and "ڈسچارج" in f["charger"]["detail"]
+
+
+def test_previous_data_and_crash_dumps():
+    f = {x["key"]: x for x in run_scenario("repaired_fraud")[0]["findings"]}
+    assert f["prevdata"]["status"] == "warn" and "7" in f["prevdata"]["detail"]
+    assert status_of(run_scenario("genuine_new")[0], "prevdata") == "ok"
+    raw, manual = mutate("genuine_new", os_profiles=None, os_minidumps=None)
+    assert status_of(audit.evaluate(raw, manual), "prevdata") == "na"
+
+
+def test_security_row():
+    assert status_of(run_scenario("genuine_new")[0], "security") == "ok"
+    raw, manual = mutate("genuine_new", tpm=False)                     # 2024 BIOS but no TPM
+    assert status_of(audit.evaluate(raw, manual), "security") == "warn"
+    raw, manual = make_mocks.build("desktop_ok")                       # desktops: no TPM warning
+    assert status_of(audit.evaluate(raw, manual), "security") == "ok"
+
+
+def test_chassis_serial_mismatch():
+    raw, manual = mutate("genuine_new", dmi_chassis=make_mocks.chassis("Notebook", "OTHER123"))
+    assert status_of(audit.evaluate(raw, manual), "serial") == "warn"
+
+
+def test_usb_port_results():
+    good = {"usb": {"stick_usb3": True, "ports": [{"n": 1, "found": True, "speed": 5000}, {"n": 2, "found": True, "speed": 10000}]}}
+    slow = {"usb": {"stick_usb3": True, "ports": [{"n": 1, "found": True, "speed": 480}, {"n": 2, "found": False}]}}
+    assert {x["key"]: x["status"] for x in audit.check_hw(good)}["usbports"] == "ok"
+    assert {x["key"]: x["status"] for x in audit.check_hw(slow)}["usbports"] == "warn"
+    assert {x["key"]: x["status"] for x in audit.check_hw({})}["usbports"] == "na"
+
+
+def test_fingerprint_and_branding_in_report(tmp_path):
+    raw, manual = make_mocks.build("genuine_new")
+    d1, d2 = audit.build_report(raw, manual, {}), audit.build_report(raw, manual, {})
+    assert d1["raw_sha256"] == d2["raw_sha256"] and len(d1["raw_sha256"]) == 64
+    raw["wifi_mbps"] = 1.0
+    assert audit.build_report(raw, manual, {})["raw_sha256"] != d1["raw_sha256"]
+    md = audit.render_markdown(d1)
+    assert "GHAZI & LUQMAN" in md and "غازی اور لقمان" in md and "SHA-256" in md
+
+
+def test_history_csv_is_appended(tmp_path):
+    base = os.path.join(ROOT, "mock_data", "genuine_new")
+    hist = tmp_path / "history.csv"
+    for i in range(2):
+        cmd = [sys.executable, os.path.join(ROOT, "Audit", "audit.py"), "--no-ai", "--out", str(tmp_path / ("m%d" % i)),
+               "--mock", os.path.join(base, "raw.json"), "--manual", os.path.join(base, "manual.json"),
+               "--history", str(hist)]
+        assert subprocess.run(cmd, capture_output=True, env={**os.environ, "AUDIT_TODAY": "2026-12-12"}).returncode == 0
+    rows = hist.read_text(encoding="utf-8").strip().splitlines()
+    assert len(rows) == 3 and rows[0].startswith("date,mode,") and "7XK3PQ3" in rows[1]

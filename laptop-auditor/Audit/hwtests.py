@@ -6,6 +6,7 @@ hwtests.py - the interactive tests that need a person (called by run.sh)
   python3 hwtests.py screen   --out screen.json     5 full-screen colors, 3 s each
   python3 hwtests.py keyboard --out keyboard.json   key map + trackpad test
   python3 hwtests.py av       --out av.json         speaker, mic, webcam, fingerprint
+  python3 hwtests.py usb      --out usb.json        every USB port: detected? USB2 or USB3? read speed
   python3 hwtests.py photo SRC DEST                 copy a photo as a JPEG (rotation fixed)
 """
 import argparse
@@ -222,6 +223,78 @@ def av_test(out, desktop=False):
     save({"av": res}, out)
 
 
+# -------------------------------------------------------------------- usb
+def usb_disks():
+    """Names of USB storage disks currently attached (e.g. {'sda', 'sdb'})."""
+    out = subprocess.run("lsblk -dn -P -o NAME,TYPE,TRAN", shell=True, capture_output=True, text=True).stdout
+    names = set()
+    for line in out.splitlines():
+        f = dict(re.findall(r'(\w+)="([^"]*)"', line))
+        if f.get("TYPE") == "disk" and f.get("TRAN") == "usb":
+            names.add(f["NAME"])
+    return names
+
+
+def usb_speed(name):
+    """Link speed in Mbit/s (480 / 5000 / 10000) of the USB device behind /dev/<name>."""
+    path = os.path.realpath("/sys/block/%s/device" % name)
+    while path and path != "/":
+        sp = os.path.join(path, "speed")
+        if os.path.exists(sp) and os.path.exists(os.path.join(path, "idVendor")):
+            try:
+                return int(float(open(sp).read().strip()))
+            except (OSError, ValueError):
+                return None
+        path = os.path.dirname(path)
+    return None
+
+
+def wait_for(cond, seconds):
+    import time
+    end = time.time() + seconds
+    while time.time() < end:
+        r = cond()
+        if r:
+            return r
+        time.sleep(0.5)
+    return None
+
+
+def usb_test(out):
+    print("\nUSB PORTS KA ASLI TEST: har port me doosri pendrive (behtar hai USB 3.0 wali) lagayen.")
+    print("(Ventoy wali USB apni jagah lagi rehne den.)")
+    try:
+        n = int(input("Laptop/PC me kitni USB ports hain jo aap test karna chahte hain? (0 = skip): ").strip() or 0)
+    except ValueError:
+        n = 0
+    if n <= 0:
+        save({"usb": None}, out)
+        return
+    stick3 = ask_yn("Kya ye doosri pendrive USB 3.0 (neeli / SS likha hua) hai?")
+    ports = []
+    for i in range(1, n + 1):
+        base = usb_disks()
+        input("Port %d me pendrive lagayen, phir Enter dabayen ..." % i)
+        new = wait_for(lambda: usb_disks() - base, 15)
+        if not new:
+            print("  -> port %d: koi pendrive nahi mili" % i)
+            ports.append({"n": i, "found": False})
+            continue
+        name = sorted(new)[0]
+        speed = usb_speed(name)
+        mbps = None
+        r = subprocess.run("sudo dd if=/dev/%s of=/dev/null bs=1M count=64 iflag=direct 2>&1" % name, shell=True,
+                           capture_output=True, text=True).stdout
+        m = re.search(r"([\d.,]+)\s*(MB|GB)/s", r)
+        if m:
+            mbps = float(m.group(1).replace(",", ".")) * (1000 if m.group(2) == "GB" else 1)
+        print("  -> port %d: %s Mbit/s link, read %s MB/s" % (i, speed, mbps and round(mbps)))
+        ports.append({"n": i, "found": True, "speed": speed, "read_mbps": mbps})
+        print("  pendrive nikal den ...")
+        wait_for(lambda: not (usb_disks() - base), 30)
+    save({"usb": {"ports": ports, "stick_usb3": stick3}}, out)
+
+
 # ------------------------------------------------------------------ photo
 def photo(src, dest):
     from PIL import Image, ImageOps
@@ -233,7 +306,7 @@ def photo(src, dest):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["screen", "keyboard", "av", "photo"])
+    ap.add_argument("what", choices=["screen", "keyboard", "av", "usb", "photo"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--out")
     ap.add_argument("--desktop", action="store_true", help="desktop: no trackpad, webcam optional")
@@ -246,6 +319,8 @@ def main(argv=None):
             keyboard_test(out, trackpad=not a.desktop)
         elif a.what == "av":
             av_test(out, desktop=a.desktop)
+        elif a.what == "usb":
+            usb_test(out)
         else:
             screen_test(out)
     return 0

@@ -15,8 +15,10 @@ Usage:
   python3 audit.py --mock mock_data/repaired_fraud/raw.json --no-ai --out out
 """
 import argparse
+import csv
 import datetime
 import glob
+import hashlib
 import json
 import os
 import re
@@ -30,6 +32,10 @@ import urllib.request
 # ----------------------------------------------------------------------------
 # Constants
 # ----------------------------------------------------------------------------
+BRAND_EN = "GHAZI & LUQMAN"
+BRAND_UR = "غازی اور لقمان"
+PRODUCT_EN = BRAND_EN + " Forensic Auditor Pro"
+
 OK, WARN, BAD, NA = "ok", "warn", "bad", "na"
 
 STATUS_LABEL = {OK: "✅ اصلی", WARN: "⚠️ شک", BAD: "❌ جعلی / خراب", NA: "➖ ڈیٹا نہیں ملا"}
@@ -72,7 +78,14 @@ MODE_NAME = {"laptop": "لیپ ٹاپ", "desktop": "ڈیسک ٹاپ"}
 # Checks that make no sense on a desktop are removed from the report (not shown as 'no data')
 INAPPLICABLE = {"laptop": set(), "desktop": {"battery", "charger"}}
 CRITICAL_DESKTOP = {"ssd", "thermal", "ramtest", "sticker"}
-WEIGHTS.update({"ssd2": 6, "ssd3": 4, "ssd4": 4})
+WEIGHTS.update({"ssd2": 6, "ssd3": 4, "ssd4": 4, "selftest": 4, "security": 2, "prevdata": 4, "usbports": 4})
+CRITICAL.add("selftest")
+CRITICAL_DESKTOP.add("selftest")
+
+# Year a CPU generation was launched: a machine cannot have been made before its CPU existed
+INTEL_GEN_YEAR = {2: 2011, 3: 2012, 4: 2013, 5: 2014, 6: 2015, 7: 2016, 8: 2017, 9: 2018, 10: 2019, 11: 2020,
+                  12: 2021, 13: 2022, 14: 2023}
+RYZEN_SERIES_YEAR = {1: 2017, 2: 2018, 3: 2019, 4: 2020, 5: 2020, 6: 2022, 7: 2022, 8: 2023, 9: 2024}
 
 
 def today():
@@ -165,24 +178,40 @@ def speed_test(seconds=10):
         return None
 
 
-def windows_install_epoch():
-    """Birth time of C:\\Windows\\System32 on an NTFS partition (mounted read-only)."""
+def windows_info():
+    """Mount the first NTFS partition that holds C:\\Windows (read-only) and look for: install date,
+    previous user profiles (data not wiped) and crash dumps (BSOD history). Returns {} if no Windows."""
     for line in sh("lsblk -rno NAME,FSTYPE").splitlines():
         parts = line.split()
-        if len(parts) == 2 and parts[1] == "ntfs":
-            tmp = tempfile.mkdtemp()
-            sh("%smount -o ro /dev/%s %s" % (SUDO, parts[0], tmp))
-            target = os.path.join(tmp, "Windows", "System32")
-            epoch = None
-            if os.path.isdir(target):
-                out = sh("stat -c %%W '%s'" % target).strip()
-                if not out.isdigit() or int(out) <= 0:
-                    out = sh("stat -c %%Y '%s'" % target).strip()
-                epoch = int(out) if out.isdigit() else None
-            sh("%sumount %s" % (SUDO, tmp))
-            if epoch:
-                return epoch
-    return None
+        if len(parts) != 2 or parts[1] != "ntfs":
+            continue
+        tmp = tempfile.mkdtemp()
+        sh("%smount -o ro,uid=%d /dev/%s %s" % (SUDO, os.getuid(), parts[0], tmp))
+        info = {}
+        target = os.path.join(tmp, "Windows", "System32")
+        if os.path.isdir(target):
+            out = sh("stat -c %%W '%s'" % target).strip()
+            if not out.isdigit() or int(out) <= 0:
+                out = sh("stat -c %%Y '%s'" % target).strip()
+            info["install_epoch"] = int(out) if out.isdigit() else None
+            skip = {"public", "default", "default user", "all users", "desktop.ini", "defaultuser0"}
+            users = os.path.join(tmp, "Users")
+            profiles = []
+            if os.path.isdir(users):
+                for name in os.listdir(users):
+                    full = os.path.join(users, name)
+                    if os.path.isdir(full) and name.lower() not in skip:
+                        profiles.append(os.path.getmtime(full))
+            info["profiles"] = len(profiles)
+            info["profile_epoch"] = int(max(profiles)) if profiles else None
+            dumps = os.path.join(tmp, "Windows", "Minidump")
+            info["minidumps"] = len(glob.glob(os.path.join(dumps, "*.dmp"))) if os.path.isdir(dumps) else 0
+            if os.path.exists(os.path.join(tmp, "Windows", "MEMORY.DMP")):
+                info["minidumps"] += 1
+        sh("%sumount %s" % (SUDO, tmp))
+        if info:
+            return info
+    return {}
 
 
 def msdm_key():
@@ -240,7 +269,15 @@ def collect_raw(stress_secs=90, skip_net=False):
     raw["rfkill"] = sh("rfkill list")
     raw["wifi_mbps"] = None if skip_net else speed_test(10)
     raw["msdm_key"] = msdm_key()
-    raw["os_install_epoch"] = windows_install_epoch()
+    wi = windows_info()
+    raw["os_install_epoch"] = wi.get("install_epoch")
+    raw["os_profiles"] = wi.get("profiles")
+    raw["os_profile_epoch"] = wi.get("profile_epoch")
+    raw["os_minidumps"] = wi.get("minidumps")
+    # UEFI / Secure Boot / TPM
+    raw["efi"] = os.path.isdir("/sys/firmware/efi")
+    raw["secureboot"] = sh("mokutil --sb-state 2>&1").strip()
+    raw["tpm"] = bool(glob.glob("/sys/class/tpm/tpm*"))
     # SSD read speed: read-only, 1 GB. Safe, never writes.
     if disk:
         out = sh("%sdd if=%s of=/dev/null bs=1M count=1024 iflag=direct 2>&1" % (SUDO, disk), timeout=180)
@@ -250,6 +287,9 @@ def collect_raw(stress_secs=90, skip_net=False):
             raw["disk_read_mbps"] = val * (1000 if m.group(2) == "GB" else 1)
     # RAM test (needs memtester); 128 MB, 1 pass
     raw["ramtest"] = sh(SUDO + "memtester 128M 1", timeout=300)
+    # SMART short self-test: start now, read the result after the stress test
+    if disk:
+        sh("%ssmartctl -t short %s" % (SUDO, disk))
     # Heat test: before / during / after load
     raw["sensors_before"] = sh("sensors")
     raw["mhz_before"] = cur_mhz()
@@ -266,6 +306,7 @@ def collect_raw(stress_secs=90, skip_net=False):
         proc.wait(timeout=stress_secs + 30)
     except (OSError, subprocess.SubprocessError):
         pass
+    raw["selftest"] = sh("%ssmartctl -l selftest %s" % (SUDO, disk)) if disk else ""
     return raw
 
 
@@ -329,8 +370,15 @@ def parse_smart(smart, nvme_log=""):
     """Works for NVMe and SATA smartctl output. Missing values stay None."""
     s = {"model": None, "serial": None, "hours": None, "cycles": None, "pct_used": None,
          "tb_written": None, "unsafe": None, "media_errors": None, "realloc": None,
-         "pending": None, "is_nvme": "NVMe" in (smart or "") or bool(nvme_log)}
+         "pending": None, "is_nvme": "NVMe" in (smart or "") or bool(nvme_log),
+         "health": None, "crit_warn": None, "spare": None, "spare_thr": None}
     d = kv(smart)
+    m = re.search(r"overall-health self-assessment test result:\s*(\w+)", smart or "")
+    s["health"] = m.group(1) if m else None
+    cw = d.get("Critical Warning", "")
+    s["crit_warn"] = int(cw, 16) if re.fullmatch(r"0x[0-9a-fA-F]+", cw) else None
+    s["spare"] = to_int(d.get("Available Spare"))
+    s["spare_thr"] = to_int(d.get("Available Spare Threshold"))
     s["model"] = d.get("Model Number") or d.get("Device Model")
     s["serial"] = d.get("Serial Number")
     s["hours"] = to_int(d.get("Power On Hours"))
@@ -420,7 +468,12 @@ def parse_battery(upower, uevent):
     if ue.get("MANUFACTURE_YEAR"):
         date = "%s-%02d-%02d" % (ue["MANUFACTURE_YEAR"], to_int(ue.get("MANUFACTURE_MONTH")) or 1,
                                  to_int(ue.get("MANUFACTURE_DAY")) or 1)
+    status = (up.get("state") or ue.get("STATUS") or "").strip()
+    pw = num(up.get("energy-rate"))
+    if pw is None and ue.get("POWER_NOW"):
+        pw = (num(ue["POWER_NOW"]) or 0) / 1e6
     return {
+        "status": status, "power_w": pw,
         "present": True, "design_wh": design, "full_wh": full, "health": health,
         "cycles": cycles, "serial": up.get("serial") or ue.get("SERIAL_NUMBER", ""),
         "model": up.get("model") or ue.get("MODEL_NAME", ""),
@@ -428,8 +481,12 @@ def parse_battery(upower, uevent):
     }
 
 
-def parse_ac(ac_uevent):
+def parse_ac(ac_uevent, upower=""):
     ue = uevent_dict(ac_uevent)
+    lp = re.search(r"Device:[^\n]*line_power[^\n]*\n(?:[ \t]+[^\n]*\n?)+", upower or "")
+    up_online = None
+    if lp:
+        up_online = kv(lp.group(0)).get("online", "").lower() == "yes"
 
     def f(k):
         try:
@@ -438,7 +495,8 @@ def parse_ac(ac_uevent):
             return None
     v, c = f("VOLTAGE_MAX"), f("CURRENT_MAX")
     watts = round(v * c / 1e12, 1) if v and c else None
-    return {"online": ue.get("ONLINE") == "1", "watts": watts, "known": bool(ue)}
+    online = ue.get("ONLINE") == "1" if ue else bool(up_online)
+    return {"online": online, "watts": watts, "known": bool(ue) or lp is not None}
 
 
 def parse_edid(hexstr):
@@ -455,7 +513,12 @@ def parse_edid(hexstr):
         d = b[i:i + 18]
         if d[:3] == b"\x00\x00\x00" and d[3] == 0xFC:
             name = d[5:18].decode("ascii", "ignore").split("\n")[0].strip()
-    return {"vendor": vendor, "week": b[16], "year": b[17] + 1990, "name": name}
+    res = None
+    d = b[54:72]
+    if d[0] or d[1]:                       # first detailed timing descriptor = native mode
+        res = (d[2] | ((d[4] & 0xF0) << 4), d[5] | ((d[7] & 0xF0) << 4))
+    return {"vendor": vendor, "week": b[16], "year": b[17] + 1990, "name": name,
+            "checksum_ok": sum(b[:128]) % 256 == 0, "res": res}
 
 
 def parse_temps(text):
@@ -512,7 +575,7 @@ def parse_all(raw):
         "mem_total_mb": (raw.get("meminfo_kb") or 0) / 1024.0,
         "ssd": parse_smart(raw.get("smart", ""), raw.get("nvme_smart", "")),
         "battery": parse_battery(raw.get("upower", ""), raw.get("battery_uevent", "")),
-        "ac": parse_ac(raw.get("ac_uevent", "")),
+        "ac": parse_ac(raw.get("ac_uevent", ""), raw.get("upower", "")),
         "edid": None,
         "temps_before": parse_temps(raw.get("sensors_before", "")),
         "temps_after": parse_temps(raw.get("sensors_after", "")),
@@ -542,7 +605,7 @@ def claimed_new(manual):
     return str(manual.get("claimed_condition", "")).strip().lower() in ("new", "naya", "نیا")
 
 
-def check_serial(p, manual, mode="laptop"):
+def check_serial(p, manual, mode="laptop", raw_chassis=""):
     name = "سیریل نمبر کراس چیک"
     s, b = p["system"], p["board"]
     sys_s, board_s = s.get("Serial Number", ""), b.get("Serial Number", "")
@@ -556,6 +619,11 @@ def check_serial(p, manual, mode="laptop"):
     uuid = s.get("UUID", "").replace("-", "").lower()
     if uuid and re.fullmatch(r"0+|f+", uuid):
         bad_fields.append("UUID")
+    ch_serial = kv(raw_chassis).get("Serial Number", "") if raw_chassis else ""
+    chassis_note = None
+    if (mode == "laptop" and ch_serial and sys_s and not is_placeholder(ch_serial) and not is_placeholder(sys_s)
+            and norm_serial(ch_serial) != norm_serial(sys_s)):
+        chassis_note = "چیسس سیریل (%s) سسٹم سیریل (%s) سے مختلف ہے" % (ch_serial, sys_s)
     info = "سسٹم: %s | بورڈ: %s | مینوفیکچرر: %s | ماڈل: %s" % (
         sys_s or "—", board_s or "—", s.get("Manufacturer", "—"), s.get("Product Name", "—"))
     if not (sys_s or board_s):
@@ -571,6 +639,8 @@ def check_serial(p, manual, mode="laptop"):
     if bad_fields:
         return finding("serial", name, WARN, "خالی/ڈیفالٹ ویلیو ملی: %s۔ %s" % ("، ".join(bad_fields), info),
                        "Serial placeholder: " + ",".join(bad_fields))
+    if chassis_note:
+        return finding("serial", name, WARN, chassis_note + "۔ بورڈ یا باڈی بدلی ہو سکتی ہے۔ " + info, "Chassis serial differs")
     return finding("serial", name, OK, "سیریل نمبر درست پروگرام شدہ ہیں۔ " + info, "Serials programmed")
 
 
@@ -612,6 +682,8 @@ def check_ram(p, manual):
         probs.append("سسٹم کو %.1f GB ملی جبکہ اسٹکس %.1f GB بتاتی ہیں" % (p["mem_total_mb"] / 1024, total / 1024))
     info = " + ".join("%d GB %s %s (%s)" % (s["size_mb"] // 1024, s["type"], s["speed"], s["manufacturer"] or "؟")
                       for s in sticks)
+    if len(sticks) == 1:
+        info += " | صرف ایک اسٹک: سنگل چینل (رفتار کم، جعلسازی نہیں)"
     if probs:
         return finding("ram", name, WARN, "؛ ".join(probs) + "۔ " + info, "RAM issues: %d" % len(probs))
     return finding("ram", name, OK, "کل %d GB۔ %s" % (total // 1024, info), "RAM %d GB" % (total // 1024))
@@ -622,6 +694,14 @@ def check_ssd(p, manual, s=None, key="ssd", name="ایس ایس ڈی (SSD)"):
     if s["hours"] is None and s["pct_used"] is None:
         return finding(key, name, NA, "SMART ڈیٹا نہیں ملا")
     bad, warn = [], []
+    if s["health"] and s["health"].upper() != "PASSED":
+        bad.append("SMART مجموعی صحت: %s (ناکام)" % s["health"])
+    if s["crit_warn"]:
+        bad.append("NVMe کریٹیکل وارننگ فعال (0x%02x)" % s["crit_warn"])
+    if s["spare"] is not None and s["spare_thr"] is not None and s["spare"] <= s["spare_thr"]:
+        bad.append("ریزرو بلاکس ختم ہونے کو (Spare %d%%، حد %d%%)" % (s["spare"], s["spare_thr"]))
+    elif s["spare"] is not None and s["spare"] < 50:
+        warn.append("ریزرو بلاکس کم (%d%%)" % s["spare"])
     if s["pct_used"] is not None and s["pct_used"] >= 80:
         bad.append("ڈرائیو %d%% استعمال ہو چکی" % s["pct_used"])
     elif s["pct_used"] is not None and s["pct_used"] >= 50:
@@ -733,7 +813,10 @@ def check_display(p, manual):
         probs.append("پینل %d کا ہے جبکہ بایوس %d کا، اسکرین بعد میں بدلی گئی ہو سکتی ہے" % (e["year"], bd.year))
     if e["year"] > today().year:
         probs.append("پینل کا سال مستقبل کا ہے")
-    info = "پینل: %s %s | سال: %d ہفتہ %d" % (e["vendor"], e["name"] or "", e["year"], e["week"])
+    if not e.get("checksum_ok", True):
+        probs.append("EDID کا چیک سم غلط ہے (ڈیٹا خراب یا چھیڑ چھاڑ شدہ)")
+    info = "پینل: %s %s | سال: %d ہفتہ %d | اصل ریزولوشن: %s" % (
+        e["vendor"], e["name"] or "", e["year"], e["week"], "%dx%d" % e["res"] if e.get("res") else "—")
     if probs:
         return finding("display", name, WARN, "؛ ".join(probs) + "۔ " + info, "LCD maybe replaced")
     return finding("display", name, OK, info, "LCD %s %d" % (e["vendor"], e["year"]))
@@ -782,7 +865,8 @@ def check_ports(p, manual, raw):
         probs.append("وائی فائی کارڈ نہیں ملا")
     if re.search(r"Hard blocked: yes", raw.get("rfkill", "")):
         probs.append("وائی فائی/بلوٹوتھ ہارڈ بلاکڈ ہے")
-    info = "USB اسپیڈز: %s | وائی فائی: %s | اسپیڈ ٹیسٹ: %s" % (
+    bt = bool(re.search(r"bluetooth", raw.get("lsusb", "") + raw.get("rfkill", ""), re.I))
+    info = "بلوٹوتھ: %s | USB اسپیڈز: %s | وائی فائی: %s | اسپیڈ ٹیسٹ: %s" % ("ہے" if bt else "نہیں ملا",
         "، ".join("%dM" % s for s in speeds) or "—", wifi[0][:70] if wifi else "—",
         ("%s Mbps" % mbps) if mbps else "انٹرنیٹ نہیں تھا / ناپا نہیں")
     if probs:
@@ -835,6 +919,12 @@ def check_osdate(p, manual, raw):
 def check_charger(p, manual):
     name = "چارجر"
     ac = p["ac"]
+    bat = p["battery"]
+    bstat = (bat.get("status") or "").lower() if bat.get("present") else ""
+    if ac["online"] and bstat == "discharging":
+        return finding("charger", name, BAD,
+                       "چارجر لگا ہوا ہے مگر بیٹری ڈسچارج ہو رہی ہے: چارجر کمزور/خراب ہے یا پورٹ کا مسئلہ",
+                       "Plugged in but battery discharging")
     got = manual.get("charger_watt")
     need = manual.get("required_watt")
     watts = got if got else ac["watts"]
@@ -844,9 +934,16 @@ def check_charger(p, manual):
             return finding("charger", name, BAD,
                            "چارجر کم واٹ کا ہے، شاید لوکل / غیر اصل۔ اس سے بیٹری خراب ہو سکتی ہے۔ " + info,
                            "Charger %sW < needed %sW" % (watts, need))
+        if bstat == "charging" and bat.get("power_w"):
+            info += " | چارجنگ ہو رہی ہے (%.1f W)" % bat["power_w"]
         return finding("charger", name, OK, info, "Charger %sW ok" % watts)
     if ac["known"] and not ac["online"]:
-        return finding("charger", name, NA, "چارجر لگا ہوا نہیں تھا")
+        return finding("charger", name, NA, "چارجر لگا ہوا نہیں تھا (چارجر لگا کر ٹیسٹ دوبارہ کریں)")
+    if ac["online"] and bstat in ("charging", "full", "not charging"):
+        extra = " (%.1f W)" % bat["power_w"] if bat.get("power_w") and bstat == "charging" else ""
+        return finding("charger", name, OK,
+                       "چارجر لگا ہے اور بیٹری %s%s۔ واٹ کا لیبل درج کریں تو مقابلہ بھی ہو جائے گا" % (bstat, extra),
+                       "Charger works (%s)" % bstat)
     return finding("charger", name, NA, "چارجر کے واٹ/ضرورت کا ڈیٹا نہیں ملا۔ چارجر کے لیبل سے واٹ درج کریں")
 
 
@@ -862,6 +959,23 @@ def check_windows(p, manual, raw):
                        "بایوس میں OEM کی نہیں ملی مگر ونڈوز انسٹال ہے۔ یہ ریٹیل/والیوم لائسنس بھی ہو سکتا ہے اور کریک بھی۔ "
                        "ونڈوز میں slmgr /xpr چلا کر دیکھیں۔ یہ صرف اندازہ ہے", "No OEM key, Windows installed")
     return finding("windows", name, NA, "بایوس میں کی نہیں اور ونڈوز بھی نہیں ملی (لینکس/خالی لیپ ٹاپ ہو سکتا ہے)")
+
+
+def cpu_launch_year(model):
+    """Year this CPU generation was launched (None if unknown)."""
+    m = re.search(r"(\d+)(?:st|nd|rd|th) Gen", model or "")
+    gen = int(m.group(1)) if m else None
+    if gen is None:
+        m = re.search(r"\bi[3579]-(\d{4,5})", model or "")
+        if m:
+            n = m.group(1)
+            gen = int(n[:2]) if (len(n) == 5 or n[0] == "1") else int(n[0])
+    if gen in INTEL_GEN_YEAR:
+        return INTEL_GEN_YEAR[gen]
+    m = re.search(r"Ryzen \d (\d)\d{3}", model or "")
+    if m:
+        return RYZEN_SERIES_YEAR.get(int(m.group(1)))
+    return None
 
 
 def check_mfgdate(p, manual):
@@ -882,7 +996,16 @@ def check_mfgdate(p, manual):
     if use_years is not None:
         info += " | SSD کے مطابق کم از کم استعمال: %s سال" % use_years
     cy = manual.get("claimed_year")
-    probs = []
+    probs, hard = [], False
+    floor = cpu_launch_year(p["cpu"]["model"])
+    if floor:
+        info += " | CPU %d میں لانچ ہوا" % floor
+        if cy and int(cy) < floor:
+            probs.append("دکاندار %s کا کہہ رہا ہے مگر یہ CPU %d میں آیا، ناممکن" % (cy, floor))
+            hard = True
+        if p["bios_date"] and p["bios_date"].year < floor:
+            probs.append("بایوس (%d) CPU کے لانچ (%d) سے پہلے کا ہے، CPU یا بورڈ بدلا ہو سکتا ہے"
+                         % (p["bios_date"].year, floor))
     if cy:
         for part, yr in years.items():
             if int(cy) - yr >= 2:
@@ -890,7 +1013,7 @@ def check_mfgdate(p, manual):
     if not cy and today().year - oldest >= 6:
         probs.append("سب سے پرانا پرزہ %d کا ہے (%d سال پرانا)" % (oldest, today().year - oldest))
     if probs:
-        return finding("mfgdate", name, WARN, "؛ ".join(probs) + "۔ " + info, "Age mismatch vs claim")
+        return finding("mfgdate", name, BAD if hard else WARN, "؛ ".join(probs) + "۔ " + info, "Age mismatch vs claim")
     return finding("mfgdate", name, OK, info, "Oldest part %d" % oldest)
 
 
@@ -917,6 +1040,54 @@ def check_diskspeed(p, raw):
         return finding("diskspeed", name, WARN, info + "۔ توقع سے کم، ڈرائیو سست یا نقلی ہو سکتی ہے",
                        "Disk slow %.0f MB/s" % v)
     return finding("diskspeed", name, OK, info, "Disk %.0f MB/s" % v)
+
+
+def check_selftest(raw):
+    name = "SMART شارٹ سیلف ٹیسٹ"
+    text = raw.get("selftest", "") or ""
+    line = next((l for l in text.splitlines() if re.match(r"\s*#?\s*1\b", l)), "")
+    if not line:
+        return finding("selftest", name, NA, "سیلف ٹیسٹ کا نتیجہ نہیں ملا (ڈرائیو سپورٹ نہیں کرتی یا ٹیسٹ جاری)")
+    low = line.lower()
+    if "without error" in low:
+        return finding("selftest", name, OK, "ڈرائیو کا اپنا ٹیسٹ بغیر ایرر مکمل", "Self-test passed")
+    if "progress" in low or "running" in low:
+        return finding("selftest", name, NA, "ٹیسٹ ابھی جاری تھا")
+    if any(k in low for k in ("fail", "error", "read", "unknown", "electrical", "servo")):
+        return finding("selftest", name, BAD, "ڈرائیو کا اپنا ٹیسٹ ناکام: " + line.strip()[:80], "Self-test FAILED")
+    return finding("selftest", name, WARN, "ٹیسٹ مکمل نہیں ہوا / ابہام: " + line.strip()[:80], "Self-test inconclusive")
+
+
+def check_security(p, raw, mode):
+    name = "سیکیورٹی (UEFI / Secure Boot / TPM)"
+    if "efi" not in raw:
+        return finding("security", name, NA, "ڈیٹا نہیں ملا")
+    sb = (raw.get("secureboot") or "").strip() or "نامعلوم"
+    info = "UEFI: %s | Secure Boot: %s | TPM: %s" % ("ہاں" if raw.get("efi") else "نہیں (Legacy)", sb,
+                                                     "ہے" if raw.get("tpm") else "نہیں")
+    yr = p["bios_date"].year if p["bios_date"] else None
+    if mode == "laptop" and yr and yr >= 2021 and not raw.get("tpm"):
+        return finding("security", name, WARN, "2021 کے بعد کے لیپ ٹاپ میں TPM ہونا چاہیے، یہاں نہیں ملا "
+                       "(BIOS میں بند ہو سکتا ہے)۔ " + info, "No TPM on recent laptop")
+    return finding("security", name, OK, info, "UEFI/TPM info")
+
+
+def check_prevdata(raw, manual):
+    name = "پرانا ڈیٹا / کریش ہسٹری"
+    prof, dumps = raw.get("os_profiles"), raw.get("os_minidumps")
+    if prof is None and dumps is None:
+        return finding("prevdata", name, NA, "ونڈوز پارٹیشن نہیں ملی، پرانا ڈیٹا چیک نہیں ہو سکا")
+    probs = []
+    if prof and claimed_new(manual):
+        probs.append("نیا کہا گیا مگر %d پرانے یوزر پروفائل موجود ہیں" % prof)
+    if dumps and dumps >= 3:
+        probs.append("%d کریش ڈمپ فائلیں (بلیو اسکرین کی تاریخ)، ہارڈویئر یا ڈرائیور کا مسئلہ" % dumps)
+    info = "یوزر پروفائل: %s | کریش ڈمپ: %s" % (prof, dumps)
+    if prof and not claimed_new(manual) and not probs:
+        info += " | پچھلے مالک کا ڈیٹا موجود ہے (خریدنے کے بعد مکمل فارمیٹ کروائیں)"
+    if probs:
+        return finding("prevdata", name, WARN, "؛ ".join(probs) + "۔ " + info, "Old data / crash dumps")
+    return finding("prevdata", name, OK, info, "No old data")
 
 
 def check_ramtest(raw):
@@ -991,6 +1162,20 @@ def check_hw(hw, mode="laptop"):
         out.append(finding("avtest", "سپیکر / مائیک / کیمرا / فنگر پرنٹ", WARN if probs else OK,
                            ("؛ ".join(probs) + "۔ " if probs else "سپیکر، مائیک، کیمرا ٹھیک۔ ") + fpt,
                            "AV issues %d" % len(probs)))
+    usb = hw.get("usb")
+    if usb and usb.get("ports"):
+        probs = []
+        for pt in usb["ports"]:
+            if not pt.get("found"):
+                probs.append("پورٹ %s میں ڈیوائس نہیں ملی (خراب پورٹ؟)" % pt.get("n"))
+            elif usb.get("stick_usb3") and (pt.get("speed") or 0) <= 480:
+                probs.append("پورٹ %s صرف USB 2.0 رفتار (480M) پر چلی" % pt.get("n"))
+        info = " | ".join("پورٹ %s: %s" % (pt.get("n"), ("%sM" % pt["speed"]) if pt.get("found") else "—")
+                          for pt in usb["ports"])
+        out.append(finding("usbports", "USB پورٹس کا اصل ٹیسٹ", WARN if probs else OK,
+                           ("؛ ".join(probs) + "۔ " if probs else "سب پورٹس چلیں۔ ") + info, "USB port issues %d" % len(probs)))
+    else:
+        out.append(finding("usbports", "USB پورٹس کا اصل ٹیسٹ", NA, "ٹیسٹ نہیں چلا"))
     return out
 
 
@@ -1044,12 +1229,13 @@ def evaluate(raw, manual=None, hw=None, mode=None):
     mode = mode or detect_mode(raw, manual)
     p = parse_all(raw)
     f = [
-        check_serial(p, manual, mode), check_cpu(p, manual), check_ram(p, manual), check_ssd(p, manual),
+        check_serial(p, manual, mode, raw.get("dmi_chassis", "")), check_cpu(p, manual), check_ram(p, manual), check_ssd(p, manual),
         check_battery(p, manual), check_board(p, manual, mode), check_display(p, manual),
         check_gpu(p, manual, raw), check_ports(p, manual, raw), check_thermal(p, manual, raw),
         check_osdate(p, manual, raw), check_unsafe(p, manual), check_charger(p, manual),
         check_windows(p, manual, raw), check_mfgdate(p, manual), check_diskspeed(p, raw),
-        check_ramtest(raw), check_sticker(p, manual),
+        check_ramtest(raw), check_sticker(p, manual), check_selftest(raw), check_security(p, raw, mode),
+        check_prevdata(raw, manual),
     ]
     for i, extra in enumerate(raw.get("extra_smart") or [], start=2):
         fx = check_ssd(p, manual, parse_smart(extra.get("smart", ""), extra.get("nvme", "")),
@@ -1273,6 +1459,12 @@ def meta_of(p, raw, mode="laptop"):
             "mode": mode, "mode_name": MODE_NAME[mode], "chassis": parse_chassis(raw.get("dmi_chassis", "")) or "—"}
 
 
+def raw_fingerprint(raw):
+    """SHA-256 of the raw data: proves later that the report was made from this exact data."""
+    blob = json.dumps(raw, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
 def build_report(raw, manual, hw, ai_text=None, result=None, mode=None):
     result = result or evaluate(raw, manual, hw, mode)
     p, fl = result["parsed"], result["findings"]
@@ -1294,13 +1486,14 @@ def build_report(raw, manual, hw, ai_text=None, result=None, mode=None):
                           "risk": RISK_LABEL[x["status"]]} for x in fl],
             "hidden": hidden or ["کوئی نمایاں چھپی ہوئی خرابی نہیں ملی (یہ مکمل ضمانت نہیں)"],
             "manual_lines": manual_lines, "value_lines": value_lines(val), "ai_text": ai_text,
-            "disclaimer": disclaimer}
+            "disclaimer": disclaimer, "raw_sha256": raw_fingerprint(raw),
+            "brand": {"en": BRAND_EN, "ur": BRAND_UR, "product": PRODUCT_EN}}
     return data
 
 
 def render_markdown(d):
     m = d["meta"]
-    out = ["# لیپ ٹاپ فرانزک آڈٹ رپورٹ", "",
+    out = ["# %s | فرانزک آڈیٹر پرو" % BRAND_UR, "", "**%s**" % PRODUCT_EN, "",
            "**قسم:** %s (%s) | **ماڈل:** %s %s | **سیریل:** %s | **تاریخ:** %s"
            % (m["mode_name"], m["chassis"], m["manufacturer"], m["model"], m["serial"], m["date"]),
            "", "**اسکور:** %s (ڈیٹا کوریج %s%%)" % (score_text(d["score"]), d["coverage"]), "",
@@ -1313,7 +1506,8 @@ def render_markdown(d):
     out += ["", "## 4) حتمی فیصلہ", "", "**%s**" % d["verdict_text"], "", d["reason"]]
     if d.get("ai_text"):
         out += ["", "## AI کی وضاحت (صرف تشریح، فیصلہ اوپر والے اصولوں کا ہے)", "", d["ai_text"]]
-    out += ["", "---", d["disclaimer"], ""]
+    out += ["", "---", d["disclaimer"], "",
+            "ڈیٹا کی ڈیجیٹل فنگر پرنٹ (SHA-256): `%s`" % d["raw_sha256"][:32], ""]
     return "\n".join(out)
 
 
@@ -1362,6 +1556,15 @@ def run(args):
         json.dump(data, fh, ensure_ascii=False, indent=2)
     with open(os.path.join(args.out, "Raw_Data.json"), "w", encoding="utf-8") as fh:
         json.dump(raw, fh, ensure_ascii=False, indent=2, default=str)
+    if args.history:
+        new = not os.path.exists(args.history)
+        with open(args.history, "a", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            if new:
+                w.writerow(["date", "mode", "manufacturer", "model", "serial", "score", "verdict", "folder"])
+            m = data["meta"]
+            w.writerow([m["date"], m["mode"], m["manufacturer"], m["model"], m["serial"],
+                        "" if data["score"] is None else data["score"], data["verdict"], os.path.abspath(args.out)])
     print("اسکور: %s | %s" % (score_text(data["score"]), data["verdict_text"]))
     print("رپورٹ: %s" % os.path.join(args.out, "Hardware_Report_Ultra.md"))
     return 0
@@ -1376,6 +1579,7 @@ def main(argv=None):
     ap.add_argument("--mode", choices=["auto", "laptop", "desktop"], default="auto",
                     help="machine type (auto = from DMI chassis / battery)")
     ap.add_argument("--detect-mode", action="store_true", help="print laptop|desktop and exit")
+    ap.add_argument("--history", help="CSV file to append one summary line per audit")
     ap.add_argument("--no-ai", action="store_true")
     ap.add_argument("--model", help="force an Ollama model name")
     ap.add_argument("--stress-secs", type=int, default=90)

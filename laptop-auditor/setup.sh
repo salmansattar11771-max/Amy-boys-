@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# setup.sh - Laptop Forensic Auditor Pro: pehli dafa setup
+# setup.sh - GHAZI & LUQMAN Forensic Auditor Pro: pehli dafa setup
 #
 #   cd /media/ubuntu/VENTOY/ && bash setup.sh
 #
@@ -38,7 +38,7 @@ echo "RAM: ${ram_gb} GB  ->  AI model: $MODEL"
 
 APT_PKGS=(dmidecode smartmontools nvme-cli stress-ng lm-sensors python3 python3-pip python3-tk python3-pil
   upower xinput libinput-tools pciutils usbutils net-tools qrencode alsa-utils ffmpeg memtester mesa-utils
-  x11-xserver-utils rfkill binutils ntfs-3g fonts-noto-core fonts-dejavu-core curl zstd)
+  x11-xserver-utils rfkill binutils ntfs-3g mokutil fonts-noto-core fonts-dejavu-core curl zstd)
 PIP_PKGS=(fpdf2 uharfbuzz qrcode)
 
 # ---- 1. apt packages --------------------------------------------------------

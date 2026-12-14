@@ -31,10 +31,15 @@ def make_edid(vendor="BOE", year=2022, week=14, name="NE140FHM-N61"):
     b[8], b[9] = mid >> 8, mid & 0xFF
     b[16], b[17] = week, year - 1990
     b[18], b[19] = 1, 4
+    timing = bytearray(18)          # detailed timing descriptor = native 1920x1080
+    timing[0], timing[1] = 0x14, 0x37
+    timing[2], timing[4] = 0x80, 0x70
+    timing[5], timing[7] = 0x38, 0x40
+    b[54:72] = timing
     desc = bytearray(18)
     desc[3] = 0xFC
     desc[5:18] = (name + "\n").ljust(13).encode()[:13]
-    b[54:72] = desc
+    b[72:90] = desc
     b[127] = (256 - sum(b[:127]) % 256) % 256
     return bytes(b).hex()
 
@@ -65,8 +70,9 @@ def dmi_memory(sticks):
     return out
 
 
-def chassis(kind):
-    return "Handle 0x0003, DMI type 3, 22 bytes\nChassis Information\n\tManufacturer: Dell Inc.\n\tType: %s\n" % kind
+def chassis(kind, serial="7XK3PQ3"):
+    return ("Handle 0x0003, DMI type 3, 22 bytes\nChassis Information\n\tManufacturer: Dell Inc.\n\tType: %s\n"
+            "\tSerial Number: %s\n" % (kind, serial))
 
 
 def sata_smart(model, hours, cycles, realloc=0, pending=0, serial="WD-WX12A34567"):
@@ -87,18 +93,20 @@ def lscpu(model="11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz", cores=4, threa
             "L3 cache:                           %s\n" % (threads, model, cores, maxmhz, l3))
 
 
-def nvme_smart(hours, cycles, pct, unsafe, tb, media=0, model="SK hynix PC711 NVMe 512GB", serial="NJ0AN12345678"):
+def nvme_smart(hours, cycles, pct, unsafe, tb, media=0, model="SK hynix PC711 NVMe 512GB", serial="NJ0AN12345678",
+               spare=100):
     return ("smartctl 7.4 2023-08-01 r5530 [x86_64-linux-6.8.0] (local build)\n"
             "=== START OF INFORMATION SECTION ===\nModel Number:                       %s\n"
             "Serial Number:                      %s\nFirmware Version:                   41001B0\n"
             "NVMe Version:                       1.3\n\n=== START OF SMART DATA SECTION ===\n"
             "SMART overall-health self-assessment test result: PASSED\n\nSMART/Health Information (NVMe Log 0x02)\n"
             "Critical Warning:                   0x00\nTemperature:                        38 Celsius\n"
-            "Available Spare:                    100%%\nPercentage Used:                    %d%%\n"
+            "Available Spare:                    %d%%\nAvailable Spare Threshold:          10%%\n"
+            "Percentage Used:                    %d%%\n"
             "Data Units Read:                    1,234,567 [632 GB]\nData Units Written:                 %d [%s TB]\n"
             "Power Cycles:                       %d\nPower On Hours:                     {hours:,}\n"
             "Unsafe Shutdowns:                   %d\nMedia and Data Integrity Errors:    %d\n"
-            % (model, serial, pct, int(tb * 1e12 / 512000), tb, cycles, unsafe, media)).replace("{hours:,}", "{:,}".format(hours))
+            % (model, serial, spare, pct, int(tb * 1e12 / 512000), tb, cycles, unsafe, media)).replace("{hours:,}", "{:,}".format(hours))
 
 
 def upower(health_full, design, cycles, serial="3841", model="DELL 7FRMT", vendor="SMP"):
@@ -151,6 +159,13 @@ BASE = {
     "ramtest": "Loop 1/1:\n  Stuck Address       : ok\n  Random Value        : ok\nDone.\n",
     "sensors_before": sensors(41),
     "mhz_before": 800.0,
+    "selftest": "Num  Test_Description  Status                  Remaining  LifeTime(hours)\n# 1  Short offline      Completed without error       00%       12         -\n",
+    "efi": True,
+    "secureboot": "SecureBoot enabled",
+    "tpm": True,
+    "os_profiles": 0,                      # sealed new laptop: Windows set-up never completed
+    "os_profile_epoch": None,
+    "os_minidumps": 0,
     "stress_secs": 90,
     "sensors_after": sensors(78),
     "mhz_after": 3600.0,
@@ -187,6 +202,12 @@ def build(scenario):
         raw["os_install_epoch"] = int(datetime.datetime(2026, 12, 10).timestamp())
         raw["glxinfo"] = "OpenGL vendor string: NVIDIA Corporation\nOpenGL renderer string: NVIDIA GeForce MX450/PCIe/SSE2"
         raw["ramtest"] = "Loop 1/1:\n  Random Value        : FAILURE: 0x5a != 0x5b at offset 0x1234\n"
+        raw["smart"] = nvme_smart(4120, 612, 41, 233, 88.0, spare=8)
+        raw["selftest"] = "# 1  Short offline      Completed: read failure       90%      4120         123456\n"
+        raw["tpm"] = False
+        raw["os_profiles"], raw["os_minidumps"] = 2, 7
+        raw["upower"] = raw["upower"].replace("state:                charging", "state:                discharging")
+        raw["dmi_chassis"] = chassis("Notebook", "ZZ99999")
         raw["dmi_memory"] = dmi_memory([("8 GB", "DDR4", "3200 MT/s", "Samsung", "A1", "M471A1K43DB1-CWE"),
                                         ("4 GB", "DDR4", "2400 MT/s", "Unknown", "00000000", "Unknown")])
         raw["meminfo_kb"] = 8000000
@@ -207,6 +228,8 @@ def build(scenario):
         raw["lspci_vga"] = "0a:00.0 VGA compatible controller [0300]: NVIDIA Corporation TU117 [GeForce GTX 1650] [10de:1f82]"
         raw["glxinfo"] = "OpenGL vendor string: NVIDIA Corporation\nOpenGL renderer string: NVIDIA GeForce GTX 1650/PCIe/SSE2"
         raw["upower"], raw["battery_uevent"], raw["ac_uevent"] = "", "", ""
+        raw["secureboot"], raw["tpm"] = "SecureBoot disabled", False
+        raw["os_profiles"], raw["os_minidumps"] = 1, 0
         raw["edid_hex"] = {}
         raw["smart"] = nvme_smart(2100, 410, 8, 30, 25.0, model="WD Blue SN550 500GB")
         raw["extra_smart"] = [{"dev": "/dev/sda", "smart": sata_smart("WDC WD10EZEX-08WN4A0", 9000, 1200), "nvme": ""}]
@@ -226,6 +249,10 @@ def build(scenario):
         raw["dmi_chassis"] = chassis("Other")
         raw["upower"], raw["battery_uevent"], raw["ac_uevent"] = "", "", ""
         raw["edid_hex"] = {}
+        for k in ("selftest", "secureboot"):
+            raw[k] = ""
+        for k in ("efi", "tpm", "os_profiles", "os_profile_epoch", "os_minidumps"):
+            raw.pop(k, None)
         raw["smart"], raw["nvme_smart"] = "", ""
         raw["sensors_after"], raw["sensors_before"] = "", ""
         raw["msdm_key"] = ""
