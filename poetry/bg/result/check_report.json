@@ -1,0 +1,131 @@
+{
+ "final": {
+  "iteration": 1,
+  "lufs": -14.53,
+  "true_peak_db": -1.5,
+  "music_during_voice_db": -29.4,
+  "music_in_pauses_db": -19.4,
+  "wah_vs_voice_db": -6.0,
+  "music_rise_db": 10.0,
+  "join_max_jump_db": 3.4,
+  "joins": [
+   {
+    "at": 29.0,
+    "seg": [
+     0.32,
+     3.32
+    ],
+    "corr": 0.141
+   },
+   {
+    "at": 31.85,
+    "seg": [
+     24.76,
+     27.76
+    ],
+    "corr": 0.207
+   },
+   {
+    "at": 34.7,
+    "seg": [
+     0.05,
+     3.05
+    ],
+    "corr": 0.486
+   }
+  ],
+  "bed_click_max_step": 0.121,
+  "voice_clipped_samples": 96,
+  "whisper_text": " پارسا اتنا بھی کردار نہیں کرنا تھا  بے وفاؤں کو وفادار نہیں کرنا تھا  بات کرنی تھی مگر پیار نہیں کرنا تھا",
+  "speech_clarity": 0.955,
+  "params": {
+   "bed_end": 29.0,
+   "patches": [
+    [
+     0,
+     3
+    ],
+    [
+     25,
+     28
+    ]
+   ],
+   "xfade": 0.15,
+   "music_talk_rel": -17,
+   "music_gap_rel": -6,
+   "last_line_extra": -4,
+   "wah_rel": -6,
+   "target_lufs": -14,
+   "tp_limit": -1.5,
+   "fade_in": 1.5,
+   "fade_out": 2.5,
+   "release": 0.2
+  },
+  "issues": []
+ },
+ "history": [
+  {
+   "iteration": 1,
+   "lufs": -14.53,
+   "true_peak_db": -1.5,
+   "music_during_voice_db": -29.4,
+   "music_in_pauses_db": -19.4,
+   "wah_vs_voice_db": -6.0,
+   "music_rise_db": 10.0,
+   "join_max_jump_db": 3.4,
+   "joins": [
+    {
+     "at": 29.0,
+     "seg": [
+      0.32,
+      3.32
+     ],
+     "corr": 0.141
+    },
+    {
+     "at": 31.85,
+     "seg": [
+      24.76,
+      27.76
+     ],
+     "corr": 0.207
+    },
+    {
+     "at": 34.7,
+     "seg": [
+      0.05,
+      3.05
+     ],
+     "corr": 0.486
+    }
+   ],
+   "bed_click_max_step": 0.121,
+   "voice_clipped_samples": 96,
+   "speech_clarity": 0.955,
+   "params": {
+    "bed_end": 29.0,
+    "patches": [
+     [
+      0,
+      3
+     ],
+     [
+      25,
+      28
+     ]
+    ],
+    "xfade": 0.15,
+    "music_talk_rel": -17,
+    "music_gap_rel": -6,
+    "last_line_extra": -4,
+    "wah_rel": -6,
+    "target_lufs": -14,
+    "tp_limit": -1.5,
+    "fade_in": 1.5,
+    "fade_out": 2.5,
+    "release": 0.2
+   },
+   "issues": []
+  }
+ ]
+}
