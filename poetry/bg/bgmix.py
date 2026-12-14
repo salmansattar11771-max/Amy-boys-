@@ -25,6 +25,20 @@ subprocess.run(f"ffmpeg -v error -y -i {D}/bed.mp3 -ac 2 -ar 44100 {OUT}/bed_raw
 bed_s = load(f"{OUT}/bed_raw.wav", True)
 voc = load(f"{IN}/vocal_studio.wav"); wah = load(f"{IN}/reactions_track.wav")
 rep = json.load(open(f"{IN}/report.json")); pauses = rep["pauses"]; N = len(voc)
+def declip(x, thr=.999, pad=4):
+    from scipy.interpolate import CubicSpline
+    x = x.copy(); idx = np.where(np.abs(x) >= thr)[0]; n = 0
+    if len(idx) == 0: return x, 0
+    runs = np.split(idx, np.where(np.diff(idx) > 1)[0] + 1)
+    for r in runs:
+        a, b = r[0] - pad, r[-1] + pad
+        if a < 0 or b >= len(x) or len(r) > 40: continue
+        xs = np.r_[np.arange(a, r[0]), np.arange(r[-1] + 1, b + 1)]
+        x[r] = CubicSpline(xs, x[xs])(r); n += len(r)
+    return x, n
+CLIP_BEFORE = int((np.abs(voc) >= .999).sum()); voc, _fixed = declip(voc)
+pk = np.abs(voc).max(); lim = 10 ** (-2 / 20)
+if pk > lim: voc = voc * (lim / pk)   # leave headroom: declipped peaks can overshoot
 
 def best_splice(cur, cand_start, span=0.4, win=0.2):
     """slide the next patch start within +-span s so its first `win` s best matches the tail of `cur` (waveform correlation)"""
@@ -70,18 +84,21 @@ def mix(optimise=True):
     if tp > P["tp_limit"]: m = m * 10 ** ((P["tp_limit"] - tp) / 20)
     return m, bedg, wah2, act, vdb, joins
 
+_MDL = None
 def whisper_text(path):
+    global _MDL
     try:
         from faster_whisper import WhisperModel
     except Exception as ex:
         return None
-    mdl = WhisperModel("small", device="cpu", compute_type="int8")
-    segs, _ = mdl.transcribe(path, language="ur", vad_filter=False)
+    if _MDL is None: _MDL = WhisperModel("small", device="cpu", compute_type="int8")
+    segs, _ = _MDL.transcribe(path, language="ur", vad_filter=False)
     return " ".join(s.text for s in segs)
 norm = lambda s: re.sub(r"[^\w\s]", "", s or "").split()
 def sim(a, b): return difflib.SequenceMatcher(None, norm(a), norm(b)).ratio()
 
-base_text = None
+base_text = None; base_lines = None
+spans = [(b, e) for b, e in zip([0.0] + [p["start"] + p["length"] for p in pauses[:-1]], [p["start"] for p in pauses])]
 def check(m, bedg, wah2, act, vdb, joins, it):
     global base_text
     sf.write(f"{OUT}/_tmp.wav", m, SR, subtype="PCM_24")
@@ -101,11 +118,22 @@ def check(m, bedg, wah2, act, vdb, joins, it):
     res["join_max_jump_db"] = round(max(jumps), 1) if jumps else 0.0
     res["joins"] = joins
     # click check: abrupt sample steps in final mix
-    res["bed_click_max_step"] = round(float(np.abs(np.diff(mm)).max()), 3); res["voice_clipped_samples"] = int((np.abs(voc) >= .999).sum())
+    res["bed_click_max_step"] = round(float(np.abs(np.diff(mm)).max()), 3); res["voice_clipped_before_fix"] = CLIP_BEFORE; res["voice_clipped_after_fix"] = int((np.abs(voc) >= .999).sum())
     txt = whisper_text(f"{OUT}/_tmp.wav")
     if txt is not None:
         if base_text is None: base_text = whisper_text(f"{IN}/vocal_studio.wav") or ""
         res["whisper_text"] = txt; res["speech_clarity"] = round(sim(base_text, txt), 3)
+        # per-line check: same time span of the dry voice vs the final mix
+        global base_lines
+        if base_lines is None:
+            dry = load(f"{IN}/vocal_assembled_dry.wav"); base_lines = []
+            for b, e in spans:
+                sf.write(f"{OUT}/_l.wav", dry[int(b * SR):int(e * SR)], SR); base_lines.append(whisper_text(f"{OUT}/_l.wav") or "")
+        per = []
+        for k, (b, e) in enumerate(spans):
+            sf.write(f"{OUT}/_l.wav", m.mean(1)[int(b * SR):int(e * SR)], SR); t2 = whisper_text(f"{OUT}/_l.wav") or ""
+            per.append(dict(line=k + 1, dry=base_lines[k], mix=t2, same=round(sim(base_lines[k], t2), 2) if base_lines[k].strip() else None))
+        res["per_line"] = per
     else: res["speech_clarity"] = None
     return res
 
@@ -116,6 +144,8 @@ def verdict(r):
     if r["music_rise_db"] < 6: issues.append("rise")
     if r["join_max_jump_db"] > 4: issues.append("join")
     if r["speech_clarity"] is not None and base_text and r["speech_clarity"] < 0.85: issues.append("clarity")
+    if any(l["same"] is not None and l["same"] < 0.6 for l in r.get("per_line", [])): issues.append("clarity")
+    if r.get("voice_clipped_after_fix", 0) > 0: issues.append("clip")
     return issues
 
 history = []; best = None
@@ -130,6 +160,7 @@ for it in range(1, 6):
     if "join" in r["issues"]: P["xfade"] = min(.5, P["xfade"] + .15)
     if "clarity" in r["issues"]: P["music_talk_rel"] -= 3; P["last_line_extra"] -= 1
     if "lufs" in r["issues"] and "peak" in r["issues"]: P["tp_limit"] = -1.0
+    if "clip" in r["issues"]: P["tp_limit"] = min(P["tp_limit"], -1.5)
     if "peak" in r["issues"]: P["tp_limit"] = min(P["tp_limit"], -1.5)
 m, r = best
 sf.write(f"{OUT}/final_with_bg.wav", m, SR, subtype="PCM_24")

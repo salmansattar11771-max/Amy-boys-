@@ -23,7 +23,7 @@ jobs:
       - name: Fetch voice stems from release poetry-10
         run: |
           mkdir -p poetry/bg/in
-          for f in vocal_studio.wav reactions_track.wav report.json; do
+          for f in vocal_studio.wav vocal_assembled_dry.wav reactions_track.wav report.json; do
             curl -sfL -o poetry/bg/in/$f "https://github.com/${{ github.repository }}/releases/download/poetry-10/$f"
           done
           ls -la poetry/bg/in
