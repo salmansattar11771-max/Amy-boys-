@@ -19,7 +19,7 @@ os.makedirs(OUT, exist_ok=True)
 DEFAULTS = dict(
     pause_odd=1.5, pause_even=3.5, tail_pause=3.5, lead_in=0.6,
     min_gap=0.28, gap_db=-24.0, edge_pad_before=0.10, edge_pad_after=0.16, expected_lines=0,
-    wah_db=-14.0, wah_delay=0.25, music_db=-11.0, music_fade_in=1.5, music_tail=3.0,
+    wah_db=-14.0, wah_delay=0.25, music_db=-11.0, music_fade_in=1.5, music_tail=0.0, music_end_boost_db=7.0, music_fade_out=2.5, music_xfade=1.5,
     duck_threshold=0.035, duck_ratio=8, duck_attack_ms=15, duck_release_ms=900,
     target_lufs=-14.0, whisper_model="medium",
 )
@@ -279,11 +279,16 @@ if music_src or os.getenv("DEMO_MUSIC") == "1":
         to_wav(music_src, f"{OUT}/_music_raw.wav", SR, 2); m, _ = sf.read(f"{OUT}/_music_raw.wav", dtype="float32", always_2d=True)
     else:
         m = stereo(demo_pad(end_len)); final_name = "final_master_DEMO_music"; log("no music file: using a synthetic demo pad only to demonstrate ducking")
-    need = int(end_len * SR)
-    if len(m) < need: m = np.tile(m, (int(np.ceil(need / len(m))), 1))
+    need = int(end_len * SR); xf = int(CFG["music_xfade"] * SR); base = m.copy(); loops = 1
+    while len(m) < need + xf:      # background ended -> loop it again with a short crossfade (no hard cut)
+        fo_ = np.linspace(1, 0, xf)[:, None]; m = np.concatenate([m[:-xf], m[-xf:] * fo_ + base[:xf] * (1 - fo_), base[xf:]]); loops += 1
     m = m[:need].copy()
-    fi, fo = int(CFG["music_fade_in"] * SR), int(CFG["music_tail"] * SR)
-    m[:fi] *= np.linspace(0, 1, fi)[:, None]; m[-fo:] *= np.linspace(1, 0, fo)[:, None]
+    g = np.ones(need, dtype=np.float32); fi = int(CFG["music_fade_in"] * SR); g[:fi] = np.linspace(0, 1, fi)
+    tve = pause_info[-1]["start"]; i0 = int(tve * SR); ramp = int(1.2 * SR); boost = 10 ** (CFG["music_end_boost_db"] / 20)
+    g[i0:i0 + ramp] = np.linspace(1, boost, len(g[i0:i0 + ramp])); g[i0 + ramp:] = boost   # voice finished -> music comes up full
+    fo = int(CFG["music_fade_out"] * SR); g[-fo:] *= np.linspace(1, 0, fo)                  # ... and fades out at the very end
+    m = m * g[:, None]
+    REPORT["music"] = dict(source_seconds=round(len(base) / SR, 2), loops=loops, voice_ends_at=round(tve, 2), music_alone_after_voice=round(end_len - tve, 2), end_boost_db=CFG["music_end_boost_db"], fade_out=CFG["music_fade_out"])
     m = m * 10 ** ((v_level + CFG["music_db"] - rms_db(m)) / 20)
     sf.write(f"{OUT}/_music_st.wav", m, SR, subtype="PCM_24")
     fc = (f"[0:a]asplit=2[vkey][vmix];[2:a]volume=0dB[mu];"

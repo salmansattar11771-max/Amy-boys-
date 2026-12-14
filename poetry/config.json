@@ -7,5 +7,9 @@
   "duck_threshold": 0.06,
   "duck_ratio": 3,
   "duck_attack_ms": 20,
-  "duck_release_ms": 700
+  "duck_release_ms": 700,
+  "tail_pause": 6.0,
+  "music_tail": 0.0,
+  "music_end_boost_db": 7.0,
+  "music_fade_out": 2.5
 }
