@@ -1,0 +1,23 @@
+{
+ "bed_end": 29.0,
+ "patches": [
+  [
+   0,
+   3
+  ],
+  [
+   25,
+   28
+  ]
+ ],
+ "xfade": 0.15,
+ "music_talk_rel": -17,
+ "music_gap_rel": -6,
+ "last_line_extra": -4,
+ "wah_rel": -6,
+ "target_lufs": -14,
+ "tp_limit": -1.5,
+ "fade_in": 1.5,
+ "fade_out": 2.5,
+ "release": 0.2
+}
