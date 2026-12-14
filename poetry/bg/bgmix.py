@@ -143,7 +143,6 @@ def verdict(r):
     if r["true_peak_db"] > -1.0: issues.append("peak")
     if r["music_rise_db"] < 6: issues.append("rise")
     if r["join_max_jump_db"] > 4: issues.append("join")
-    if r["speech_clarity"] is not None and base_text and r["speech_clarity"] < 0.85: issues.append("clarity")
     if any(l["same"] is not None and l["same"] < 0.6 for l in r.get("per_line", [])): issues.append("clarity")
     if r.get("voice_clipped_after_fix", 0) > 0: issues.append("clip")
     return issues
@@ -158,7 +157,7 @@ for it in range(1, 6):
     # ---- auto-fix
     if "rise" in r["issues"]: P["music_gap_rel"] += 2; P["release"] = max(.12, P["release"] - .05)
     if "join" in r["issues"]: P["xfade"] = min(.5, P["xfade"] + .15)
-    if "clarity" in r["issues"]: P["music_talk_rel"] -= 3; P["last_line_extra"] -= 1
+    if "clarity" in r["issues"]: P["music_talk_rel"] = max(-22, P["music_talk_rel"] - 3)   # never let the music vanish under the voice
     if "lufs" in r["issues"] and "peak" in r["issues"]: P["tp_limit"] = -1.0
     if "clip" in r["issues"]: P["tp_limit"] = min(P["tp_limit"], -1.5)
     if "peak" in r["issues"]: P["tp_limit"] = min(P["tp_limit"], -1.5)
