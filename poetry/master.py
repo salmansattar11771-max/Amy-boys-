@@ -19,7 +19,7 @@ os.makedirs(OUT, exist_ok=True)
 DEFAULTS = dict(
     pause_odd=1.5, pause_even=3.5, tail_pause=3.5, lead_in=0.6,
     min_gap=0.28, gap_db=-24.0, edge_pad_before=0.10, edge_pad_after=0.16, expected_lines=0,
-    wah_db=-14.0, wah_delay=0.25, music_db=-11.0, music_fade_in=1.5, music_tail=0.0, music_end_boost_db=7.0, music_fade_out=2.5, music_xfade=1.5,
+    wah_db=-14.0, wah_delay=0.25, music_db=-11.0, music_fade_in=1.5, music_tail=0.0, music_end_boost_db=7.0, music_fade_out=2.5, music_xfade=1.5, music_voice_rel=-15.0, music_gap_rel=-6.0, music_end_rel=-3.0, music_intro=2.0, end_cheer_db=-9.0,
     duck_threshold=0.035, duck_ratio=8, duck_attack_ms=15, duck_release_ms=900,
     target_lufs=-14.0, whisper_model="medium",
 )
@@ -188,7 +188,9 @@ v_level = active_rms_db(vocal_fx); log(f"vocal level (speech RMS): {v_level:.1f}
 
 # ------------------------------------------------------------------ 5. audience reactions ('wah wah') from the reference clip
 WAH = re.compile(r"واہ|سبحان|ماشاء|ماشا|کیا بات|ارشاد|مکرر|زبردست|بہت خوب|^[ہھو]{4,}$")
+END_CHEER = None
 def collect_reactions():
+    global END_CHEER
     clips = []
     for f in sorted(glob.glob("poetry/reactions/*.wav") + glob.glob("poetry/reactions/*.mp3")):
         tmp = f"{OUT}/_r_{os.path.basename(f)}.wav"; to_wav(f, tmp); a, _ = read(tmp); clips.append((os.path.basename(f), a))
@@ -229,6 +231,20 @@ def collect_reactions():
                 if s1 - s0 > 4.6: s1 = s0 + 4.6
                 if any((min(e, s1) - max(s0, st_) > .15) for st_, e, tt in ws if not reaction_like(tt, e - st_)): continue
                 clips.append((f"ref_{s0:.1f}.wav", ra[int(s0 * SR):int(s1 * SR)]))
+            try:   # the ending of the reference clip (where the people cheer when the poet finishes) -> reused after OUR voice ends
+                last_end = max(e for _, e, _ in ws) if ws else 0.0
+                tailc = ra[int((last_end + 0.03) * SR):]
+                body = [a for n_, a in clips if n_.startswith("ref_") and 1.2 <= len(a) / SR <= 3.6]
+                parts = [tailc] if len(tailc) > .15 * SR else []
+                if body: parts.append(body[min(1, len(body) - 1)])
+                if parts:
+                    cx = int(.12 * SR); ch = parts[0].copy()
+                    for nxt in parts[1:]:
+                        if len(ch) > cx and len(nxt) > cx: f_ = np.linspace(1, 0, cx); ch = np.concatenate([ch[:-cx], ch[-cx:] * f_ + nxt[:cx] * (1 - f_), nxt[cx:]])
+                        else: ch = np.concatenate([ch, nxt])
+                    END_CHEER = ch[:int(4.2 * SR)]; log(f"end cheer built from reference ending: {len(END_CHEER)/SR:.1f}s (ending part {len(tailc)/SR:.2f}s)")
+            except Exception as e2:
+                log(f"end cheer skipped: {repr(e2)[:120]}")
         except Exception as e:
             log(f"reference extraction failed: {repr(e)[:200]}")
     uniq = {}
@@ -293,34 +309,52 @@ if music_src or os.getenv("DEMO_MUSIC") == "1":
         to_wav(music_src, f"{OUT}/_music_raw.wav", SR, 2); m, _ = sf.read(f"{OUT}/_music_raw.wav", dtype="float32", always_2d=True)
     else:
         m = stereo(demo_pad(end_len)); final_name = "final_master_DEMO_music"; log("no music file: using a synthetic demo pad only to demonstrate ducking")
+    # --- intro: music starts ~2 s before the first word; everything else shifts by PAD
+    t0 = float(np.argmax(np.convolve(vocal_fx ** 2, np.ones(2205) / 2205, "same") > (1e-4) ** 2 * 100)) / SR
+    PAD = max(0.0, CFG["music_intro"] - t0); pp = int(PAD * SR)
+    vs = np.pad(vs, (pp, 0)); ws_ = np.pad(ws_, (pp, 0)); end_len = end_len + PAD
+    tve = pause_info[-1]["start"] + PAD
     need = int(end_len * SR); xf = int(CFG["music_xfade"] * SR); base = m.copy(); loops = 1
     while len(m) < need + xf:      # background ended -> loop it again with a short crossfade (no hard cut)
         fo_ = np.linspace(1, 0, xf)[:, None]; m = np.concatenate([m[:-xf], m[-xf:] * fo_ + base[:xf] * (1 - fo_), base[xf:]]); loops += 1
-    m = m[:need].copy()
-    g = np.ones(need, dtype=np.float32); fi = int(CFG["music_fade_in"] * SR); g[:fi] = np.linspace(0, 1, fi)
-    tve = pause_info[-1]["start"]; i0 = int(tve * SR); ramp = int(1.2 * SR); boost = 10 ** (CFG["music_end_boost_db"] / 20)
-    g[i0:i0 + ramp] = np.linspace(1, boost, len(g[i0:i0 + ramp])); g[i0 + ramp:] = boost   # voice finished -> music comes up full
-    fo = int(CFG["music_fade_out"] * SR); g[-fo:] *= np.linspace(1, 0, fo)                  # ... and fades out at the very end
-    m = m * g[:, None]
-    REPORT["music"] = dict(source_seconds=round(len(base) / SR, 2), loops=loops, voice_ends_at=round(tve, 2), music_alone_after_voice=round(end_len - tve, 2), end_boost_db=CFG["music_end_boost_db"], fade_out=CFG["music_fade_out"])
-    m = m * 10 ** ((v_level + CFG["music_db"] - rms_db(m)) / 20)
-    sf.write(f"{OUT}/_music_st.wav", m, SR, subtype="PCM_24")
-    fc = (f"[0:a]asplit=2[vkey][vmix];[2:a]volume=0dB[mu];"
-          f"[mu][vkey]sidechaincompress=threshold={CFG['duck_threshold']}:ratio={CFG['duck_ratio']}:attack={CFG['duck_attack_ms']}:release={CFG['duck_release_ms']}:makeup=1[md];"
-          f"[vmix][1:a][md]amix=inputs=3:normalize=0:duration=longest[mx]")
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", f"{OUT}/_vocal_st.wav", "-i", f"{OUT}/_wah_st.wav", "-i", f"{OUT}/_music_st.wav"]
-    log(f"music mixed {CFG['music_db']} dB under voice with sidechain ducking (thr {CFG['duck_threshold']}, ratio {CFG['duck_ratio']}, release {CFG['duck_release_ms']} ms)")
+    m = m[:need].copy(); vs = vs[:need]; ws_ = ws_[:need]
+    if len(vs) < need: vs = np.pad(vs, (0, need - len(vs))); ws_ = np.pad(ws_, (0, need - len(ws_)))
+    # voice-activity envelope: quick duck (25 ms), music swells back in ~350 ms after each misra
+    win = int(.05 * SR); e_ = np.sqrt(np.convolve(vs ** 2, np.ones(win) / win, "same")); act = (e_ > 10 ** (-38 / 20)).astype(np.float32)
+    aa = np.exp(-1 / (.025 * SR)); rr = np.exp(-1 / (.35 * SR)); env = np.zeros(need, np.float32); st_ = 0.0
+    for i_ in range(need):
+        st_ = aa * st_ + (1 - aa) * act[i_] if act[i_] > st_ else rr * st_ + (1 - rr) * act[i_]; env[i_] = st_
+    rel = CFG["music_gap_rel"] * (1 - env) + CFG["music_voice_rel"] * env
+    tt_ = np.arange(need) / SR; r_ = np.clip((tt_ - tve) / 1.2, 0, 1); rel = rel * (1 - r_) + CFG["music_end_rel"] * r_    # voice finished -> music up "full"
+    gain = 10 ** ((v_level + rel - rms_db(m)) / 20)
+    fi = int(1.0 * SR); gain[:fi] *= np.linspace(0, 1, fi); fo = int(CFG["music_fade_out"] * SR); gain[-fo:] *= np.linspace(1, 0, fo)
+    mus = m * gain[:, None]
+    # --- end cheer from the reference's own ending, right after our voice
+    cheer_info = None
+    if END_CHEER is not None:
+        ch = END_CHEER.copy(); ch = ch * 10 ** ((v_level + CFG["end_cheer_db"] - active_rms_db(ch)) / 20)
+        f1 = min(int(.02 * SR), len(ch) // 4); f2 = min(int(.9 * SR), len(ch) // 2); ch[:f1] *= np.linspace(0, 1, f1); ch[-f2:] *= np.linspace(1, 0, f2)
+        ws_[int((tve + .02) * SR):] = 0; c0 = int((tve + .2) * SR); seg_ = ch[:max(0, need - c0)]; ws_[c0:c0 + len(seg_)] += seg_
+        cheer_info = dict(at=round(tve + .2, 2), seconds=round(len(seg_) / SR, 2), level_db=round(v_level + CFG["end_cheer_db"], 1))
+    sf.write(f"{OUT}/_music_st.wav", mus, SR, subtype="PCM_24"); sf.write(f"{OUT}/music_ducked_stem.wav", mus, SR, subtype="PCM_24")
+    sf.write(f"{OUT}/_vocal_st.wav", stereo(vs), SR, subtype="PCM_24"); sf.write(f"{OUT}/_wah_st.wav", stereo(ws_), SR, subtype="PCM_24")
+    premix = np.stack([vs, vs], 1) + np.stack([ws_, ws_], 1) + mus; sf.write(f"{OUT}/_premix.wav", premix, SR, subtype="PCM_24")
+    REPORT["music"] = dict(source_seconds=round(len(base) / SR, 2), loops=loops, intro_seconds=round(t0 + PAD, 2), pad_added=round(PAD, 2), voice_ends_at=round(tve, 2),
+                           music_alone_after_voice=round(end_len - tve, 2), levels_rel_voice_db=dict(during_voice=CFG["music_voice_rel"], in_pauses=CFG["music_gap_rel"], after_voice=CFG["music_end_rel"]), end_cheer=cheer_info)
+    for p_ in pause_info: p_["start"] += PAD
+    for p_ in placed: p_["at"] = round(p_["at"] + PAD, 2)
+    log(f"music: intro {t0 + PAD:.1f}s before first word, {CFG['music_voice_rel']} dB under voice, {CFG['music_gap_rel']} dB in pauses, {CFG['music_end_rel']} dB after voice; end cheer: {cheer_info}")
+    cmd = None
 else:
     fc = "[0:a][1:a]amix=inputs=2:normalize=0:duration=longest[mx]"
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", f"{OUT}/_vocal_st.wav", "-i", f"{OUT}/_wah_st.wav"]
     log("no music file found: output = vocal + audience reactions (push poetry/input/music.* to enable ducking)")
-fc += f";[mx]loudnorm=I={CFG['target_lufs']}:TP=-1.0:LRA=9[o]"
-sh(cmd + ["-filter_complex", fc, "-map", "[o]", "-ar", str(SR), "-c:a", "pcm_s24le", f"{OUT}/{final_name}.wav"])
+if cmd is None:
+    sh(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{OUT}/_premix.wav", "-af", f"loudnorm=I={CFG['target_lufs']}:TP=-1.5:LRA=9", "-ar", str(SR), "-c:a", "pcm_s24le", f"{OUT}/{final_name}.wav"])
+else:
+    fc += f";[mx]loudnorm=I={CFG['target_lufs']}:TP=-1.0:LRA=9[o]"
+    sh(cmd + ["-filter_complex", fc, "-map", "[o]", "-ar", str(SR), "-c:a", "pcm_s24le", f"{OUT}/{final_name}.wav"])
 sh(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{OUT}/{final_name}.wav", "-c:a", "libmp3lame", "-b:a", "320k", f"{OUT}/{final_name}.mp3"])
-if music_src or os.getenv("DEMO_MUSIC") == "1":
-    sh(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{OUT}/_vocal_st.wav", "-i", f"{OUT}/_wah_st.wav", "-i", f"{OUT}/_music_st.wav", "-filter_complex",
-        f"[2:a]volume=0dB[mu];[mu][0:a]sidechaincompress=threshold={CFG['duck_threshold']}:ratio={CFG['duck_ratio']}:attack={CFG['duck_attack_ms']}:release={CFG['duck_release_ms']}:makeup=1[md]",
-        "-map", "[md]", "-c:a", "pcm_s24le", f"{OUT}/music_ducked_stem.wav"], check=False)
 
 # ------------------------------------------------------------------ 7. report + timeline picture
 try:
