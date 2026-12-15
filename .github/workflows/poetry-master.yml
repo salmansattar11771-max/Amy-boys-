@@ -6,6 +6,7 @@ on:
       - "poetry/reference/**"
       - "poetry/reactions/**"
       - "poetry/config.json"
+      - "poetry/master.py"
   workflow_dispatch:
     inputs:
       demo_music:
