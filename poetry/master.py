@@ -210,6 +210,20 @@ def collect_reactions():
                 if groups and a - groups[-1][1] < 0.3: groups[-1] = (groups[-1][0], b, groups[-1][2] + " " + t)
                 else: groups.append((a, b, t))
             log(f"reference: {len(ws)} words, {len(groups)} audience-reaction spans: {[(round(a,1), round(b,1), t[:12]) for a,b,t in groups][:10]}")
+            if not groups:   # Whisper never wrote a literal 'wah': use stretches where the poet is silent but the crowd is audible
+                spans = []; prev = 0.0
+                for st_, e, tt in ws + [(len(ra) / SR, len(ra) / SR, "")]:
+                    if st_ - prev >= 0.9: spans.append((prev + 0.10, st_ - 0.05, "gap"))
+                    prev = max(prev, e)
+                spans += [(a + 0.02, b - 0.02, t) for a, b, t in ws if b - a >= 0.85]   # long 'words' = crowd noise mis-heard as a word
+                good = []
+                for a, b, t in sorted(spans):
+                    seg = ra[int(a * SR):int(b * SR)]
+                    if len(seg) / SR >= 0.7 and 20 * np.log10(np.sqrt(np.mean(seg ** 2)) + 1e-9) > -34: good.append((a, b, t))
+                groups = good; log(f"reference gap-based reaction spans: {[(round(a,1), round(b,1), t[:8]) for a,b,t in groups]}")
+                for a, b, t in groups:
+                    s1 = min(b, a + 4.6); clips.append((f"ref_{a:.1f}.wav", ra[int(a * SR):int(s1 * SR)]))
+                groups = []
             for a, b, t in groups:
                 s0, s1 = max(0, a - .04), min(len(ra) / SR, b + .12)
                 if s1 - s0 > 4.6: s1 = s0 + 4.6
