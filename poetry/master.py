@@ -19,7 +19,7 @@ os.makedirs(OUT, exist_ok=True)
 DEFAULTS = dict(
     pause_odd=1.5, pause_even=3.5, tail_pause=3.5, lead_in=0.6,
     min_gap=0.28, gap_db=-24.0, edge_pad_before=0.10, edge_pad_after=0.16, expected_lines=0,
-    wah_db=-6.0, wah_delay=0.25, music_db=-11.0, music_fade_in=1.5, music_tail=0.0, music_end_boost_db=7.0, music_fade_out=2.5, music_xfade=1.5, music_voice_rel=-15.0, music_gap_rel=-6.0, music_end_rel=-3.0, music_intro=2.0, end_cheer_db=-4.0,
+    wah_db=-5.0, wah_delay=0.25, music_db=-11.0, music_fade_in=1.5, music_tail=0.0, music_end_boost_db=7.0, music_fade_out=2.5, music_xfade=1.5, music_voice_rel=-15.0, music_gap_rel=-6.0, music_end_rel=-3.0, music_intro=2.0, end_cheer_db=-3.0,
     duck_threshold=0.035, duck_ratio=8, duck_attack_ms=15, duck_release_ms=900,
     target_lufs=-14.0, whisper_model="medium",
 )
@@ -193,8 +193,9 @@ def crowd_loud(a, target_db):
     from pedalboard import Pedalboard as _PB, HighpassFilter as _HP, PeakFilter as _PF, Compressor as _C, Limiter as _L
     chain = _PB([_HP(130), _PF(250, -2.0, 0.8), _PF(3200, 3.5, 0.9), _PF(7500, 2.0, 0.8), _C(threshold_db=-26, ratio=3.5, attack_ms=4, release_ms=120)])
     y = chain(a.astype(np.float32).reshape(1, -1), SR).reshape(-1)
-    y = y * 10 ** ((target_db - active_rms_db(y)) / 20)
-    return _L(threshold_db=-2.5, release_ms=80)(y.astype(np.float32).reshape(1, -1), SR).reshape(-1)
+    for _ in range(4):    # level to target, then soft-clip peaks (-2.5 dBFS ceiling); repeat so the loudness really lands on target
+        y = y * 10 ** ((target_db - active_rms_db(y)) / 20); y = 0.75 * np.tanh(y / 0.75)
+    return y.astype(np.float32)
 
 
 END_CHEER = None
