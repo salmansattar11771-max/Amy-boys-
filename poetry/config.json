@@ -1,7 +1,7 @@
 {
   "pause_odd": 1.5,
   "pause_even": 3.5,
-  "wah_db": -14,
+  "wah_db": -6,
   "target_lufs": -14,
   "music_db": -9,
   "duck_threshold": 0.06,
@@ -11,5 +11,6 @@
   "tail_pause": 6.0,
   "music_tail": 0.0,
   "music_end_boost_db": 7.0,
-  "music_fade_out": 2.5
+  "music_fade_out": 2.5,
+  "end_cheer_db": -4
 }

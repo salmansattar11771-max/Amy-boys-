@@ -19,7 +19,7 @@ os.makedirs(OUT, exist_ok=True)
 DEFAULTS = dict(
     pause_odd=1.5, pause_even=3.5, tail_pause=3.5, lead_in=0.6,
     min_gap=0.28, gap_db=-24.0, edge_pad_before=0.10, edge_pad_after=0.16, expected_lines=0,
-    wah_db=-14.0, wah_delay=0.25, music_db=-11.0, music_fade_in=1.5, music_tail=0.0, music_end_boost_db=7.0, music_fade_out=2.5, music_xfade=1.5, music_voice_rel=-15.0, music_gap_rel=-6.0, music_end_rel=-3.0, music_intro=2.0, end_cheer_db=-9.0,
+    wah_db=-6.0, wah_delay=0.25, music_db=-11.0, music_fade_in=1.5, music_tail=0.0, music_end_boost_db=7.0, music_fade_out=2.5, music_xfade=1.5, music_voice_rel=-15.0, music_gap_rel=-6.0, music_end_rel=-3.0, music_intro=2.0, end_cheer_db=-4.0,
     duck_threshold=0.035, duck_ratio=8, duck_attack_ms=15, duck_release_ms=900,
     target_lufs=-14.0, whisper_model="medium",
 )
@@ -188,6 +188,15 @@ v_level = active_rms_db(vocal_fx); log(f"vocal level (speech RMS): {v_level:.1f}
 
 # ------------------------------------------------------------------ 5. audience reactions ('wah wah') from the reference clip
 WAH = re.compile(r"واہ|سبحان|ماشاء|ماشا|کیا بات|ارشاد|مکرر|زبردست|بہت خوب|^[ہھو]{4,}$")
+def crowd_loud(a, target_db):
+    """Make the crowd 'wah wah' loud and clear the same 50k-mic way: clean low end, presence, compression, then level to target + peak guard."""
+    from pedalboard import Pedalboard as _PB, HighpassFilter as _HP, PeakFilter as _PF, Compressor as _C, Limiter as _L
+    chain = _PB([_HP(130), _PF(250, -2.0, 0.8), _PF(3200, 3.5, 0.9), _PF(7500, 2.0, 0.8), _C(threshold_db=-26, ratio=3.5, attack_ms=4, release_ms=120)])
+    y = chain(a.astype(np.float32).reshape(1, -1), SR).reshape(-1)
+    y = y * 10 ** ((target_db - active_rms_db(y)) / 20)
+    return _L(threshold_db=-2.5, release_ms=80)(y.astype(np.float32).reshape(1, -1), SR).reshape(-1)
+
+
 END_CHEER = None
 def collect_reactions():
     global END_CHEER
@@ -278,7 +287,7 @@ if reactions:
         a = a[:int(room * SR)]
         fi, fo = int(.03 * SR), min(len(a) // 2, int(.35 * SR))
         a[:fi] *= np.linspace(0, 1, fi); a[-fo:] *= np.linspace(1, 0, fo)
-        target = v_level + CFG["wah_db"]; a = a * 10 ** ((target - active_rms_db(a)) / 20)
+        target = v_level + CFG["wah_db"]; a = crowd_loud(a, target)
         st = int((p["start"] + CFG["wah_delay"]) * SR); wah[st:st + len(a)] += a[:len(wah) - st]
         placed.append(dict(after_line=p["after_line"], clip=n, at=round(p["start"] + CFG["wah_delay"], 2), level_db=round(target, 1)))
 else:
@@ -332,7 +341,7 @@ if music_src or os.getenv("DEMO_MUSIC") == "1":
     # --- end cheer from the reference's own ending, right after our voice
     cheer_info = None
     if END_CHEER is not None:
-        ch = END_CHEER.copy(); ch = ch * 10 ** ((v_level + CFG["end_cheer_db"] - active_rms_db(ch)) / 20)
+        ch = crowd_loud(END_CHEER.copy(), v_level + CFG["end_cheer_db"])
         f1 = min(int(.02 * SR), len(ch) // 4); f2 = min(int(.9 * SR), len(ch) // 2); ch[:f1] *= np.linspace(0, 1, f1); ch[-f2:] *= np.linspace(1, 0, f2)
         ws_[int((tve + .02) * SR):] = 0; c0 = int((tve + .2) * SR); seg_ = ch[:max(0, need - c0)]; ws_[c0:c0 + len(seg_)] += seg_
         cheer_info = dict(at=round(tve + .2, 2), seconds=round(len(seg_) / SR, 2), level_db=round(v_level + CFG["end_cheer_db"], 1))
