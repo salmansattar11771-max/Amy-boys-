@@ -12,5 +12,8 @@
   "music_tail": 0.0,
   "music_end_boost_db": 7.0,
   "music_fade_out": 2.5,
-  "end_cheer_db": -3
+  "end_cheer_db": -3,
+  "wah_lead": 0.18,
+  "tail_hold": 0.1,
+  "tail_decay": 0.12
 }

@@ -19,7 +19,7 @@ os.makedirs(OUT, exist_ok=True)
 DEFAULTS = dict(
     pause_odd=1.5, pause_even=3.5, tail_pause=3.5, lead_in=0.6,
     min_gap=0.28, gap_db=-24.0, edge_pad_before=0.10, edge_pad_after=0.16, expected_lines=0,
-    wah_db=-5.0, wah_delay=0.25, music_db=-11.0, music_fade_in=1.5, music_tail=0.0, music_end_boost_db=7.0, music_fade_out=2.5, music_xfade=1.5, music_voice_rel=-15.0, music_gap_rel=-6.0, music_end_rel=-3.0, music_intro=2.0, end_cheer_db=-3.0,
+    wah_db=-5.0, wah_lead=0.18, tail_hold=0.10, tail_decay=0.12, wah_delay=0.25, music_db=-11.0, music_fade_in=1.5, music_tail=0.0, music_end_boost_db=7.0, music_fade_out=2.5, music_xfade=1.5, music_voice_rel=-15.0, music_gap_rel=-6.0, music_end_rel=-3.0, music_intro=2.0, end_cheer_db=-3.0,
     duck_threshold=0.035, duck_ratio=8, duck_attack_ms=15, duck_release_ms=900,
     target_lufs=-14.0, whisper_model="medium",
 )
@@ -183,6 +183,11 @@ stage2 = Pedalboard([Reverb(room_size=0.45, damping=0.75, wet_level=0.13, dry_le
                      Delay(delay_seconds=0.31, feedback=0.2, mix=0.09), Limiter(threshold_db=-1.0)])
 vocal_fx = stage2(v2[None, :].astype(np.float32), SR)[0]
 vocal_fx = vocal_fx[:len(vocal_dry)] if len(vocal_fx) >= len(vocal_dry) else np.pad(vocal_fx, (0, len(vocal_dry) - len(vocal_fx)))
+gate = np.ones(len(vocal_fx), np.float32)      # every misra must END with its last word: delay echoes / trailing sounds die out quickly in the pause
+for p_ in pause_info:
+    g0 = int((p_["start"] + CFG["tail_hold"]) * SR); gn = min(len(gate) - g0, int((p_["length"] - CFG["tail_hold"]) * SR))
+    if gn > 0: gate[g0:g0 + gn] = np.exp(-(np.arange(gn) / SR) / CFG["tail_decay"])
+vocal_fx = (vocal_fx * gate).astype(np.float32)
 sf.write(f"{OUT}/vocal_studio.wav", vocal_fx, SR, subtype="PCM_24")
 v_level = active_rms_db(vocal_fx); log(f"vocal level (speech RMS): {v_level:.1f} dBFS")
 
@@ -279,18 +284,18 @@ def composite(clips, need=1.6, gap=.25):
 wah = np.zeros(len(vocal_fx) + SR, dtype=np.float32); placed = []
 reactions = composite(reactions) if reactions else reactions
 if reactions:
-    ci = 0
-    for p in pause_info:
-        if not p["long"]: continue
-        n, a = reactions[ci % len(reactions)]; ci += 1
-        a = a.copy(); room = p["length"] - CFG["wah_delay"] - 0.35
+    shorts = sorted(reactions, key=lambda c: len(c[1])); longs = list(reactions); ci_s = ci_l = 0
+    for p in pause_info:      # EVERY misra gets the crowd, right at the end of its last word ("sath hi")
+        lead = CFG["wah_lead"]; room = p["length"] + lead - 0.30
         if room < .4: continue
-        a = a[:int(room * SR)]
-        fi, fo = int(.03 * SR), min(len(a) // 2, int(.35 * SR))
+        if p["long"]: n, a = longs[ci_l % len(longs)]; ci_l += 1
+        else: n, a = shorts[ci_s % len(shorts)]; ci_s += 1
+        a = a.copy()[:int(room * SR)]
+        fi, fo = min(len(a) // 3, int(.12 * SR)), min(len(a) // 2, int(.30 * SR))
         a[:fi] *= np.linspace(0, 1, fi); a[-fo:] *= np.linspace(1, 0, fo)
         target = v_level + CFG["wah_db"]; a = crowd_loud(a, target)
-        st = int((p["start"] + CFG["wah_delay"]) * SR); wah[st:st + len(a)] += a[:len(wah) - st]
-        placed.append(dict(after_line=p["after_line"], clip=n, at=round(p["start"] + CFG["wah_delay"], 2), level_db=round(target, 1)))
+        st = max(0, int((p["start"] - lead) * SR)); wah[st:st + len(a)] += a[:len(wah) - st]
+        placed.append(dict(after_line=p["after_line"], clip=n, at=round(p["start"] - lead, 2), length=round(len(a) / SR, 2), level_db=round(target, 1)))
 else:
     log("WARNING: no reaction clips found; mixing without audience 'wah wah'")
 REPORT["reactions_placed"] = placed
@@ -344,8 +349,8 @@ if music_src or os.getenv("DEMO_MUSIC") == "1":
     if END_CHEER is not None:
         ch = crowd_loud(END_CHEER.copy(), v_level + CFG["end_cheer_db"])
         f1 = min(int(.02 * SR), len(ch) // 4); f2 = min(int(.9 * SR), len(ch) // 2); ch[:f1] *= np.linspace(0, 1, f1); ch[-f2:] *= np.linspace(1, 0, f2)
-        ws_[int((tve + .02) * SR):] = 0; c0 = int((tve + .2) * SR); seg_ = ch[:max(0, need - c0)]; ws_[c0:c0 + len(seg_)] += seg_
-        cheer_info = dict(at=round(tve + .2, 2), seconds=round(len(seg_) / SR, 2), level_db=round(v_level + CFG["end_cheer_db"], 1))
+        ws_[int((tve - CFG["wah_lead"] - .02) * SR):] = 0; c0 = int((tve - CFG["wah_lead"]) * SR); seg_ = ch[:max(0, need - c0)]; ws_[c0:c0 + len(seg_)] += seg_
+        cheer_info = dict(at=round(tve - CFG["wah_lead"], 2), seconds=round(len(seg_) / SR, 2), level_db=round(v_level + CFG["end_cheer_db"], 1))
     sf.write(f"{OUT}/_music_st.wav", mus, SR, subtype="PCM_24"); sf.write(f"{OUT}/music_ducked_stem.wav", mus, SR, subtype="PCM_24")
     sf.write(f"{OUT}/_vocal_st.wav", stereo(vs), SR, subtype="PCM_24"); sf.write(f"{OUT}/_wah_st.wav", stereo(ws_), SR, subtype="PCM_24")
     premix = np.stack([vs, vs], 1) + np.stack([ws_, ws_], 1) + mus; sf.write(f"{OUT}/_premix.wav", premix, SR, subtype="PCM_24")
