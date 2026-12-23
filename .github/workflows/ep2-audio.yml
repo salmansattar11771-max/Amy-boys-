@@ -1,0 +1,34 @@
+name: Ghazi Ep2 audio
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q edge-tts numpy
+          R="https://github.com/${{ github.repository }}/releases/download"
+          mkdir -p in out
+          curl -sfL -o in/A.mp3 $R/audio-1/music_A_dark_epic_musicgen.mp3
+          curl -sfL -o in/B.mp3 $R/audio-1/music_B_romantic_musicgen.mp3
+          curl -sfL -o in/C.mp3 $R/audio-1/music_C_action_musicgen.mp3
+          for n in thud door step book clang punch phone drone; do curl -sfL -o in/$n.mp3 $R/audio2-3/AI_sfx_$n.mp3; done
+          set -o pipefail
+          python ghazi/ep2_audio.py 2>&1 | tee out/build.log
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tail -c 2000 out/build.log > out/notes.txt || echo "no log" > out/notes.txt
+          gh release create "ep2-audio-${{ github.run_number }}" out/*.mp3 --title "Ghazi Ep2 audio" --notes-file out/notes.txt --target "$GITHUB_SHA" \
+            || gh release create "ep2-fail-${{ github.run_number }}" --title "ep2 failed" --notes-file out/notes.txt
