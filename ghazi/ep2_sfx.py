@@ -1,4 +1,10 @@
 import numpy as np, torch, scipy.io.wavfile as wv
+import torch, torch.jit, sys
+print("torch", torch.__version__, torch.__file__, hasattr(torch.jit, "script"), flush=True)
+try:
+    import transformers.models.vits.modeling_vits
+except Exception:
+    import traceback; print(traceback.format_exc()[:2500], flush=True); sys.exit(1)
 from diffusers import AudioLDM2Pipeline
 S = {"wind": ("soft cold early morning wind, outdoor ambience", 10), "birds": ("birds chirping at dawn, calm morning", 10),
      "campus": ("outdoor university campus, distant crowd chatter and footsteps", 10), "library": ("quiet library room tone, pages turning softly", 10),
