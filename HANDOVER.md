@@ -4,7 +4,7 @@
 - User: Roman Urdu (Urdu/English mixed), on the Claude MOBILE app. Short answers (1-2 screens), lead with the answer. Warm, direct.
 - User is impatient ("Kro", "Dekho" = go ahead / check now). Never promise; VERIFY with real numbers/frames before saying done. Admit own mistakes plainly (several happened: secrets with newline, missing `six`, wrong glob for DeepFilterNet output).
 - User wants: 100% same voice/music when they say so; real (not 2D) look for Ghazi; honesty about limits. Claude cannot HEAR audio - always say so and ask the user to listen.
-- SECURITY: the user pasted 2 GitHub tokens (ghp_...) in chat. Do NOT repeat or store them. Ask for a fresh fine-grained token limited to this repo (Contents + Workflows + Actions) and ask the user to REVOKE the old ones. Never put tokens in files.
+- SECURITY: the user pasted 2 GitHub tokens (classic personal access tokens) in chat. Do NOT repeat or store them. Ask for a fresh fine-grained token limited to this repo (Contents + Workflows + Actions) and ask the user to REVOKE the old ones. Never put tokens in files.
 
 ## 1. Environment facts
 - Sandbox network allowlist: github.com, api.github.com, raw.githubusercontent.com, release-assets.githubusercontent.com, pypi. NOT reachable: kaggle.com, huggingface.co, pollinations, Actions-log blobs. So run everything in GitHub Actions and publish logs/results into Releases; read via api.github.com (releases) and download assets from github.com/<repo>/releases/download/<tag>/<file>.
