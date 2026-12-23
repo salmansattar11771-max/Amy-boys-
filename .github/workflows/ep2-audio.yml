@@ -16,7 +16,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           pip install -q edge-tts numpy scipy
-          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           pip install -q transformers==4.44.2 diffusers==0.30.3 "huggingface_hub<0.26" accelerate
           python -c "import diffusers, transformers; from diffusers import AudioLDM2Pipeline" > out/pip.log 2>&1 || true
           R="https://github.com/${{ github.repository }}/releases/download"
