@@ -18,6 +18,7 @@ jobs:
           pip install -q edge-tts numpy scipy
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           pip install -q transformers==4.44.2 diffusers==0.30.3 "huggingface_hub<0.26" accelerate
+          python -c "import diffusers, transformers; from diffusers import AudioLDM2Pipeline" > out/pip.log 2>&1 || true
           R="https://github.com/${{ github.repository }}/releases/download"
           mkdir -p in out
           curl -sfL -o in/A.mp3 $R/audio-1/music_A_dark_epic_musicgen.mp3
@@ -32,6 +33,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tail -c 2000 out/build.log > out/notes.txt || echo "no log" > out/notes.txt
+          cat out/pip.log out/sfx.log out/build.log 2>/dev/null | tail -c 3000 > out/notes.txt
           gh release create "ep2-audio-${{ github.run_number }}" out/*.mp3 ghazi/ep2.txt --title "Ghazi Ep2 audio" --notes-file out/notes.txt --target "$GITHUB_SHA" \
             || gh release create "ep2-fail-${{ github.run_number }}" --title "ep2 failed" --notes-file out/notes.txt
