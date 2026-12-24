@@ -67,7 +67,8 @@ for tool in python3 dmidecode smartctl; do
     break
   fi
 done
-sudo -v || {
+# "sudo -v" is not supported by every sudo implementation (newer Ubuntu), so fall back to "sudo true"
+sudo -v 2>/dev/null || sudo true || {
   warn "sudo chahiye (dmidecode / smartctl ke liye)"
   exit 1
 }

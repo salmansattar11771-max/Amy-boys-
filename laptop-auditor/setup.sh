@@ -38,7 +38,8 @@ echo "RAM: ${ram_gb} GB  ->  AI model: $MODEL"
 
 APT_PKGS=(dmidecode smartmontools nvme-cli stress-ng lm-sensors python3 python3-pip python3-tk python3-pil
   upower xinput libinput-tools pciutils usbutils net-tools qrencode alsa-utils ffmpeg memtester mesa-utils
-  x11-xserver-utils rfkill binutils ntfs-3g mokutil fonts-noto-core fonts-dejavu-core curl zstd)
+  x11-xserver-utils rfkill binutils ntfs-3g mokutil fonts-noto-core fonts-dejavu-core curl zstd
+  build-essential python3-dev)   # build tools: only used if a python wheel is missing for a newer Ubuntu/Python
 PIP_PKGS=(fpdf2 uharfbuzz qrcode)
 
 # ---- 1. apt packages --------------------------------------------------------
@@ -62,7 +63,8 @@ fi
 say "2/5 python packages (fpdf2, uharfbuzz, qrcode)"
 if internet_ok; then
   pip3 download -q -d "$CACHE/wheels" "${PIP_PKGS[@]}" 2>/dev/null
-  sudo pip3 install -q --break-system-packages "${PIP_PKGS[@]}" || warn "pip install me masla"
+  sudo pip3 install -q --break-system-packages --prefer-binary "${PIP_PKGS[@]}" ||
+    warn "pip install me masla: is error ki screenshot/text bhej den"
 else
   sudo pip3 install -q --break-system-packages --no-index --find-links "$CACHE/wheels" "${PIP_PKGS[@]}" ||
     warn "pip offline install nahi hua (cache/wheels khali?)"
