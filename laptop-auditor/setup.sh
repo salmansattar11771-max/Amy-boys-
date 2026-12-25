@@ -22,11 +22,12 @@ mkdir -p "$AUDIT" "$BASE/Reports" "$CACHE/debs" "$CACHE/wheels" "$CACHE/bin" "$C
 say() { printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m%s\033[0m\n' "$*"; }
 
-# Internet check that does not depend on one tool (a fresh live Ubuntu may not have curl)
+# Internet check that does not depend on one tool (a fresh live Ubuntu may lack curl, or https may be filtered)
 internet_ok() {
-  curl -fsI --max-time 8 https://archive.ubuntu.com >/dev/null 2>&1 && return 0
-  wget -q --spider --timeout=8 https://archive.ubuntu.com 2>/dev/null && return 0
-  python3 -c "import urllib.request; urllib.request.urlopen('https://archive.ubuntu.com', timeout=8)" >/dev/null 2>&1
+  ping -c 1 -W 5 archive.ubuntu.com >/dev/null 2>&1 && return 0
+  curl -fsI --max-time 8 http://archive.ubuntu.com >/dev/null 2>&1 && return 0
+  wget -q --spider --timeout=8 http://archive.ubuntu.com 2>/dev/null && return 0
+  python3 -c "import urllib.request; urllib.request.urlopen('http://archive.ubuntu.com', timeout=8)" >/dev/null 2>&1
 }
 
 # Model choice by RAM: 10 GB+ -> qwen3:8b, otherwise the small qwen2.5:3b.
