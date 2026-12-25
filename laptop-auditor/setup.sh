@@ -88,26 +88,42 @@ say "4/5 Ollama"
 OLLAMA_DIR="$CACHE/ollama"
 export PATH="$OLLAMA_DIR/bin:$PATH"
 
-fetch() {
-  if command -v curl >/dev/null 2>&1; then curl -fL --progress-bar "$1"; else wget -qO- "$1"; fi
+# Resumable download: if the hotspot drops, it continues from where it stopped (up to 8 tries)
+download_resumable() { # url file
+  local i
+  command -v curl >/dev/null 2>&1 || sudo apt-get install -y curl >/dev/null 2>&1
+  for i in 1 2 3 4 5 6 7 8; do
+    if curl -fL -C - --retry 5 --retry-delay 5 --retry-all-errors --progress-bar -o "$2" "$1"; then
+      return 0
+    fi
+    warn "Download toota (internet), dobara koshish $i/8 ... jo ho chuka wo bachaya jayega"
+    sleep 5
+  done
+  return 1
 }
 
 install_ollama_on_usb() {
+  local tgz="$CACHE/ollama-linux-amd64.tar.zst"
   mkdir -p "$OLLAMA_DIR"
   # leftovers of an earlier failed install inside the RAM disk would only waste space
   sudo rm -rf /usr/local/lib/ollama /usr/local/bin/ollama 2>/dev/null
   sudo apt-get clean >/dev/null 2>&1
-  set -o pipefail
-  fetch https://ollama.com/download/ollama-linux-amd64.tar.zst | zstd -d |
-    tar -x -C "$OLLAMA_DIR" --exclude='lib/ollama/cuda*' --exclude='lib/ollama/rocm*'
-  local rc=$?
-  set +o pipefail
-  return $rc
+  download_resumable https://ollama.com/download/ollama-linux-amd64.tar.zst "$tgz" || return 1
+  if ! zstd -t "$tgz" >/dev/null 2>&1; then
+    warn "Download adhoora/kharab tha, dobara kar raha hoon"
+    rm -f "$tgz"
+    return 1
+  fi
+  zstd -dc "$tgz" | tar -x -C "$OLLAMA_DIR" --exclude='lib/ollama/cuda*' --exclude='lib/ollama/rocm*' || return 1
+  rm -f "$tgz"
 }
 
-if ! command -v ollama >/dev/null 2>&1; then
+# ollama is "installed" only when the program AND its libraries are complete
+ollama_complete() { [ -x "$OLLAMA_DIR/bin/ollama" ] && [ -d "$OLLAMA_DIR/lib/ollama" ]; }
+
+if ! ollama_complete; then
   if internet_ok; then
-    install_ollama_on_usb || warn "Ollama USB par install nahi ho saka (USB me jagah? internet?)"
+    install_ollama_on_usb || warn "Ollama install adhura raha (internet toota?). bash setup.sh dobara chalayen, wahin se aage barhega."
   else
     warn "Ollama install nahi ho saka (internet nahi, USB cache me bhi nahi). AI ke baghair bhi report banegi."
   fi
@@ -119,14 +135,34 @@ fi
 
 # models live on the USB, so they survive reboot
 export OLLAMA_MODELS="$CACHE/ollama_models"
-if command -v ollama >/dev/null 2>&1; then
+# an empty/corrupt key file (left by an earlier run that hit "no space") gives "ssh: no key found"
+[ -s "$HOME/.ollama/id_ed25519" ] || rm -f "$HOME/.ollama/id_ed25519" "$HOME/.ollama/id_ed25519.pub"
+
+pull_model() {
+  local i
+  for i in 1 2 3 4 5; do
+    ollama pull "$MODEL" 2>&1 | tee /tmp/ollama_pull.log
+    if [ "${PIPESTATUS[0]}" -eq 0 ]; then return 0; fi
+    if grep -q "no key found" /tmp/ollama_pull.log; then
+      rm -rf "$HOME/.ollama/id_ed25519" "$HOME/.ollama/id_ed25519.pub"
+    fi
+    warn "Model download toota, dobara koshish $i/5 ..."
+    sleep 5
+  done
+  return 1
+}
+
+if ollama_complete && command -v ollama >/dev/null 2>&1; then
   if ! curl -fs http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
     nohup ollama serve >/tmp/ollama.log 2>&1 &
-    sleep 6
+    for _ in $(seq 1 30); do
+      curl -fs http://127.0.0.1:11434/api/tags >/dev/null 2>&1 && break
+      sleep 1
+    done
   fi
   if ! ollama list 2>/dev/null | grep -q "^$MODEL"; then
     if internet_ok; then
-      ollama pull "$MODEL" || warn "Model pull nahi hua: $MODEL"
+      pull_model || warn "Model download nahi hua: $MODEL"
     else
       warn "Model $MODEL cache me nahi aur internet bhi nahi."
     fi
@@ -146,4 +182,9 @@ mkdir -p "$BASE/Audit" "$BASE/Reports"
 echo "Audit   : $BASE/Audit"
 echo "Reports : $BASE/Reports"
 
-say "Setup mukammal. Ab chalayen:  bash run.sh"
+if ollama_complete && ollama list 2>/dev/null | grep -q "^$MODEL"; then
+  say "Setup mukammal (AI tayyar: $MODEL). Ab chalayen:  bash run.sh"
+else
+  warn "Setup ADHURA: AI (Ollama / model) abhi tayyar nahi. Internet theek karke 'bash setup.sh' dobara chalayen,"
+  warn "jo download ho chuka wo wahin se aage barhega. (Bina AI ke bhi 'bash run.sh' se report ban jati hai.)"
+fi
