@@ -22,7 +22,12 @@ mkdir -p "$AUDIT" "$BASE/Reports" "$CACHE/debs" "$CACHE/wheels" "$CACHE/bin" "$C
 say() { printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m%s\033[0m\n' "$*"; }
 
-internet_ok() { curl -fsI --max-time 8 https://archive.ubuntu.com >/dev/null 2>&1; }
+# Internet check that does not depend on one tool (a fresh live Ubuntu may not have curl)
+internet_ok() {
+  curl -fsI --max-time 8 https://archive.ubuntu.com >/dev/null 2>&1 && return 0
+  wget -q --spider --timeout=8 https://archive.ubuntu.com 2>/dev/null && return 0
+  python3 -c "import urllib.request; urllib.request.urlopen('https://archive.ubuntu.com', timeout=8)" >/dev/null 2>&1
+}
 
 # Model choice by RAM: 10 GB+ -> qwen3:8b, otherwise the small qwen2.5:3b.
 # Override: AUDIT_MODEL=qwen2.5:7b bash setup.sh
@@ -51,7 +56,7 @@ if internet_ok; then
   # keep the .deb files on the USB for offline use next time
   sudo cp -n /var/cache/apt/archives/*.deb "$CACHE/debs/" 2>/dev/null
 else
-  warn "Internet nahi hai: USB cache se install ho raha hai"
+  warn "Internet nahi mila: pehle WiFi jodein (upar-dayen kone me). USB cache se install ho raha hai"
   if ls "$CACHE"/debs/*.deb >/dev/null 2>&1; then
     sudo apt-get install -y "$CACHE"/debs/*.deb || sudo dpkg -i "$CACHE"/debs/*.deb
   else
