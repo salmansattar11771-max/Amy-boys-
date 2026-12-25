@@ -9,7 +9,7 @@
 # yehi cache se sab wapis install ho jata hai.
 #   Audit/cache/debs           apt packages
 #   Audit/cache/wheels         python packages
-#   Audit/cache/bin            ollama binary (tgz)
+#   Audit/cache/ollama         ollama program (CPU build, runs straight from the USB)
 #   Audit/cache/ollama_models  AI model (qwen3:8b ya qwen2.5:3b)
 # =============================================================================
 set -u
@@ -56,6 +56,7 @@ if internet_ok; then
   sudo apt-get install -y "${APT_PKGS[@]}" || warn "Kuch apt packages install nahi hue"
   # keep the .deb files on the USB for offline use next time
   sudo cp -n /var/cache/apt/archives/*.deb "$CACHE/debs/" 2>/dev/null
+  sudo apt-get clean   # the live system's disk is RAM: free the space (the debs are saved on the USB)
 else
   warn "Internet nahi mila: pehle WiFi jodein (upar-dayen kone me). USB cache se install ho raha hai"
   if ls "$CACHE"/debs/*.deb >/dev/null 2>&1; then
@@ -81,22 +82,39 @@ say "3/5 lm-sensors"
 yes | sudo sensors-detect --auto >/dev/null 2>&1 || warn "sensors-detect poora nahi chala (VM me normal hai)"
 
 # ---- 4. Ollama --------------------------------------------------------------
+# The live system's own disk lives in RAM and is small, so Ollama is installed ON THE USB
+# (Audit/cache/ollama), without the big GPU (CUDA/ROCm) libraries. CPU is enough for this tool.
 say "4/5 Ollama"
+OLLAMA_DIR="$CACHE/ollama"
+export PATH="$OLLAMA_DIR/bin:$PATH"
+
+fetch() {
+  if command -v curl >/dev/null 2>&1; then curl -fL --progress-bar "$1"; else wget -qO- "$1"; fi
+}
+
+install_ollama_on_usb() {
+  mkdir -p "$OLLAMA_DIR"
+  # leftovers of an earlier failed install inside the RAM disk would only waste space
+  sudo rm -rf /usr/local/lib/ollama /usr/local/bin/ollama 2>/dev/null
+  sudo apt-get clean >/dev/null 2>&1
+  set -o pipefail
+  fetch https://ollama.com/download/ollama-linux-amd64.tar.zst | zstd -d |
+    tar -x -C "$OLLAMA_DIR" --exclude='lib/ollama/cuda*' --exclude='lib/ollama/rocm*'
+  local rc=$?
+  set +o pipefail
+  return $rc
+}
+
 if ! command -v ollama >/dev/null 2>&1; then
-  if [ -f "$CACHE/bin/ollama-local.tgz" ]; then
-    echo "USB cache se ollama restore ho raha hai"
-    sudo tar -C /usr/local -xzf "$CACHE/bin/ollama-local.tgz"
-  elif internet_ok; then
-    curl -fsSL https://ollama.com/install.sh | sh
+  if internet_ok; then
+    install_ollama_on_usb || warn "Ollama USB par install nahi ho saka (USB me jagah? internet?)"
   else
-    warn "Ollama install nahi ho saka (internet nahi, cache nahi). AI ke baghair bhi report banegi."
+    warn "Ollama install nahi ho saka (internet nahi, USB cache me bhi nahi). AI ke baghair bhi report banegi."
   fi
 fi
-if command -v ollama >/dev/null 2>&1 && [ ! -f "$CACHE/bin/ollama-local.tgz" ]; then
-  # save the binary (+ libs if present) for the next boot
-  files=(bin/ollama)
-  [ -d /usr/local/lib/ollama ] && files+=(lib/ollama)
-  sudo tar -C /usr/local -czf "$CACHE/bin/ollama-local.tgz" "${files[@]}" 2>/dev/null
+# some systems mount the USB with 'noexec': allow running programs from it
+if [ -f "$OLLAMA_DIR/bin/ollama" ] && ! "$OLLAMA_DIR/bin/ollama" --version >/dev/null 2>&1; then
+  sudo mount -o remount,exec "$(findmnt -no TARGET -T "$CACHE")" 2>/dev/null
 fi
 
 # models live on the USB, so they survive reboot
@@ -116,10 +134,11 @@ if command -v ollama >/dev/null 2>&1; then
 fi
 
 # env.sh is loaded by run.sh
-cat >"$AUDIT/env.sh" <<EOF
+cat >"$AUDIT/env.sh" <<ENVEOF
+export PATH="$OLLAMA_DIR/bin:\$PATH"
 export OLLAMA_MODELS="$CACHE/ollama_models"
 export AUDIT_MODEL="$MODEL"
-EOF
+ENVEOF
 
 # ---- 5. folders -------------------------------------------------------------
 say "5/5 folders"
