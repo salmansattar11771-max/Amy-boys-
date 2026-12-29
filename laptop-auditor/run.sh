@@ -6,11 +6,21 @@
 #       cd /media/ubuntu/VENTOY/ && bash run.sh
 #
 # Works on laptops AND desktops (auto-detected, you can override at the start).
+# Fully automatic (no questions):   bash run.sh --auto
 # Steps:  1 Screen  2 Keyboard+Trackpad  3 Speaker/Mic/Webcam/Fingerprint
 #         4 Manual checklist  5 Photo proof  6 Audit + PDF + QR + shutdown option
 # Skip a step: press Enter at the "Skip" prompt. Stress test length: STRESS_SECS=60 bash run.sh
 # =============================================================================
 set -u
+
+# --auto : no questions at all. Only what the software can read by itself (serials, SSD, battery,
+# CPU, RAM, heat, BIOS, display, charger ...). Physical checks and claims are left out of the score.
+AUTO=0
+for arg in "$@"; do
+  case "$arg" in
+    --auto | -a) AUTO=1 ;;
+  esac
+done
 
 BASE="${AUDIT_BASE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 AUDIT="$BASE/Audit"
@@ -78,7 +88,8 @@ sudo -n true 2>/dev/null || sudo -v 2>/dev/null || sudo true || {
 mode="$(python3 "$AUDIT/audit.py" --detect-mode 2>/dev/null | tail -1)"
 [ "$mode" = "desktop" ] || mode="laptop"
 say "Machine ki qisam (auto): $mode"
-read -r -p "Galat ho to chunen: 1 = Laptop, 2 = Desktop (Enter = theek hai): " mode_in
+mode_in=""
+[ "$AUTO" -eq 1 ] || read -r -p "Galat ho to chunen: 1 = Laptop, 2 = Desktop (Enter = theek hai): " mode_in
 case "$mode_in" in
   1) mode="laptop" ;;
   2) mode="desktop" ;;
@@ -92,7 +103,7 @@ fi
 
 # ---- Step 1: screen ---------------------------------------------------------
 say "STEP 1/6: SCREEN TEST (5 rang, har rang 3 second)"
-if has_screen && ask_skip "Screen test"; then
+if [ "$AUTO" -eq 0 ] && has_screen && ask_skip "Screen test"; then
   python3 "$AUDIT/hwtests.py" screen --out "$WORK/screen.json"
 else
   warn "Step 1 skip hua"
@@ -100,7 +111,7 @@ fi
 
 # ---- Step 2: keyboard + trackpad -------------------------------------------
 say "STEP 2/6: KEYBOARD + TRACKPAD TEST"
-if has_screen && ask_skip "Keyboard/Trackpad test"; then
+if [ "$AUTO" -eq 0 ] && has_screen && ask_skip "Keyboard/Trackpad test"; then
   python3 "$AUDIT/hwtests.py" keyboard --out "$WORK/keyboard.json" "${kb_flag[@]}"
 else
   warn "Step 2 skip hua"
@@ -108,14 +119,14 @@ fi
 
 # ---- Step 3: speaker, mic, webcam, fingerprint ------------------------------
 say "STEP 3/6: SPEAKER + MIC + WEBCAM + FINGERPRINT"
-if ask_skip "Audio/Video test"; then
+if [ "$AUTO" -eq 0 ] && ask_skip "Audio/Video test"; then
   python3 "$AUDIT/hwtests.py" av --out "$WORK/av.json" "${av_flag[@]}"
 else
   warn "Step 3 skip hua"
 fi
 
 say "STEP 3b/6: USB PORTS KA ASLI TEST (optional, doosri pendrive chahiye)"
-if ask_skip "USB ports test"; then
+if [ "$AUTO" -eq 0 ] && ask_skip "USB ports test"; then
   python3 "$AUDIT/hwtests.py" usb --out "$WORK/usb.json"
 else
   warn "USB test skip hua"
@@ -123,6 +134,17 @@ fi
 
 # ---- Step 4: manual physical checklist --------------------------------------
 say "STEP 4/6: MANUAL PHYSICAL CHECKLIST (Haan / Nahi)"
+if [ "$AUTO" -eq 1 ]; then
+  echo "Auto mode: sawal nahi puchhe jayenge (sirf software ka khud nikala hua data)."
+  ans=("" "" "" "" "" "" "")
+  cond_in=""
+  claimed_year=""
+  asking_price=""
+  base_price=""
+  charger_watt=""
+  required_watt=""
+  sticker_serial=""
+else
 if [ "$mode" = "desktop" ]; then
   questions=(
     "1. Case par dent / zang / toot phoot hai?"
@@ -163,6 +185,8 @@ if [ "$mode" = "laptop" ]; then
 fi
 read -r -p "Machine par sticker me Serial Number kya likha hai? (nahi hai to Enter): " sticker_serial
 
+fi
+
 A1="${ans[0]}" A2="${ans[1]}" A3="${ans[2]}" A4="${ans[3]}" A5="${ans[4]}" A6="${ans[5]}" A7="${ans[6]}" \
   COND="$cond_in" CYEAR="$claimed_year" ASK="$asking_price" BASE_P="$base_price" CW="$charger_watt" \
   RW="$required_watt" STICKER="$sticker_serial" \
@@ -178,7 +202,8 @@ def num(key):
 
 cond = {"1": "new", "2": "used"}.get(os.environ.get("COND", "").strip(), "")
 data = {
-    "answers": {"q%d" % i: os.environ.get("A%d" % i) == "1" for i in range(1, 8)},
+    "answers": {"q%d" % i: (None if os.environ.get("A%d" % i, "") == "" else os.environ.get("A%d" % i) == "1")
+                for i in range(1, 8)},
     "claimed_condition": cond,
     "claimed_year": num("CYEAR"),
     "asking_price": num("ASK"),
@@ -192,6 +217,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as fh:
 PY
 
 # ---- Step 5: photo proof ----------------------------------------------------
+if [ "$AUTO" -eq 0 ]; then
 say "STEP 5/6: PHOTO PROOF (4 tasveerein)"
 echo "Phone se tasveer USB cable / Bluetooth / pendrive ke zariye is laptop par lein,"
 echo "ya Reports folder me seedha copy kar den: $REPORTS"
@@ -213,6 +239,7 @@ for pair in "Front:Samne ki (Front)" "Back:Peeche ki (Back)" "Bottom:$bottom_lab
     warn "File nahi mili: $src"
   fi
 done
+fi
 
 # ---- Step 6: audit + PDF + QR ----------------------------------------------
 say "STEP 6/6: AUDIT, REPORT, PDF aur QR CODE"
@@ -235,6 +262,6 @@ say "TAYYAR! Is machine ki report: $REPORTS"
 echo "Tamam machines ka khulasa: $REPORTS_ROOT/history.csv"
 ls -1 "$REPORTS"
 
-if ask_yn "Laptop abhi shutdown kar dein?"; then
+if [ "$AUTO" -eq 0 ] && ask_yn "Laptop abhi shutdown kar dein?"; then
   sudo poweroff
 fi

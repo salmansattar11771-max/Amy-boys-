@@ -67,8 +67,8 @@ def screen_test(out):
     root.bind("<Escape>", lambda e: root.destroy())
     show()
     root.mainloop()
-    print("\nدیکھیں: کوئی ڈیڈ پکسل (چھوٹا کالا/رنگین نقطہ)، لکیر یا دھبہ نظر آیا؟")
-    defects = ask_yn("اسکرین میں کوئی خرابی دیکھی؟")
+    print("\nDekhen: koi dead pixel (chhota kala/rangeen nuqta), lakeer ya dhabba nazar aaya?")
+    defects = ask_yn("Screen me koi kharabi dekhi?")
     save({"screen": {"defects": defects}}, out)
 
 
@@ -94,7 +94,7 @@ def keyboard_test(out, trackpad=True):
     root = tk.Tk()
     root.title("Keyboard + Trackpad Test")
     root.geometry("1000x620")
-    tk.Label(root, text="ہر key دبائیں: دبنے والی key سبز ہو جائے گی", font=("DejaVu Sans", 12)).pack(pady=6)
+    tk.Label(root, text="Har key dabayen: dabne wali key HARI ho jayegi", font=("DejaVu Sans", 12)).pack(pady=6)
     frame = tk.Frame(root)
     frame.pack()
     widgets, pressed = {}, set()
@@ -111,7 +111,7 @@ def keyboard_test(out, trackpad=True):
     if trackpad:                      # desktops have no trackpad: skip this area
         pad = tk.Canvas(root, width=520, height=170, bg="#f4f4f4", highlightthickness=2, highlightbackground="#888")
         pad.pack(pady=10)
-        pad.create_text(260, 20, text="ٹریک پیڈ ایریا: دو انگلیوں سے اسکرول، تین انگلیوں سے ٹیپ، ایک/دو انگلی کلک",
+        pad.create_text(260, 20, text="TRACKPAD: 2 ungli se scroll, 3 ungli se tap, 1/2 ungli se click",
                         font=("DejaVu Sans", 10))
         items = {k: pad.create_text(260, 55 + 28 * i, text="○ " + k, font=("DejaVu Sans", 11), fill="#888")
                  for i, k in enumerate(["2-finger scroll", "3-finger tap (middle click)", "left click", "right click"])}
@@ -127,7 +127,7 @@ def keyboard_test(out, trackpad=True):
         pressed.add(sym)
         for _label, b in widgets.get(sym, []):
             b.config(bg="#4caf50")
-        status.config(text="آخری key: %s" % e.keysym)
+        status.config(text="Last key: %s" % e.keysym)
 
     root.bind("<KeyPress>", on_key)
     if pad is not None:
@@ -137,7 +137,7 @@ def keyboard_test(out, trackpad=True):
         pad.bind("<Button-2>", lambda e: mark("middle_click", "3-finger tap (middle click)"))
         pad.bind("<Button-1>", lambda e: mark("left", "left click"))
         pad.bind("<Button-3>", lambda e: mark("right", "right click"))
-    tk.Button(root, text="ختم کریں (Finish)", command=root.destroy, font=("DejaVu Sans", 12)).pack(pady=6)
+    tk.Button(root, text="Khatam karen (Finish)", command=root.destroy, font=("DejaVu Sans", 12)).pack(pady=6)
     root.after(300000, root.destroy)  # safety: closes by itself after 5 minutes
     root.focus_force()
     root.mainloop()
@@ -186,24 +186,24 @@ def av_test(out, desktop=False):
     res = {}
     tmp = tempfile.mkdtemp()
     # speaker
-    print("\n[1/4] اسپیکر ٹیسٹ: پہلے بایاں پھر دایاں اسپیکر بجے گا")
+    print("\n[1/4] SPEAKER TEST: pehle bayan phir dayan speaker bajega")
     beep = os.path.join(tmp, "beep.wav")
     make_beep(beep)
     subprocess.run(["aplay", "-q", beep])
-    res["speaker"] = ask_yn("دونوں طرف سے (بایاں پھر دایاں) آواز آئی؟")
+    res["speaker"] = ask_yn("Dono taraf se (bayan phir dayan) awaz aayi?")
     # mic
-    print("\n[2/4] مائیک ٹیسٹ: 3 سیکنڈ کچھ بولیں ...")
+    print("\n[2/4] MIC TEST: 3 second kuch bolen ...")
     rec = os.path.join(tmp, "mic.wav")
     subprocess.run(["arecord", "-q", "-d", "3", "-f", "cd", "-t", "wav", rec])
     rms = wav_rms(rec)
-    print("ریکارڈنگ کی آواز کا لیول: %.0f" % rms)
+    print("Recording ka level: %.0f" % rms)
     subprocess.run(["aplay", "-q", rec])
-    res["mic"] = ask_yn("اپنی آواز صاف سنائی دی؟") and rms > 50
+    res["mic"] = ask_yn("Apni awaz saaf sunai di?") and rms > 50
     # webcam
-    print("\n[3/4] ویب کیم: 5 سیکنڈ پری ویو")
+    print("\n[3/4] WEBCAM: 5 second preview")
     cams = sorted(glob.glob("/dev/video*"))
     if not cams:
-        print("کوئی کیمرا ڈیوائس نہیں ملی")
+        print("Koi camera device nahi mili")
         res["webcam"] = None if desktop else False     # many desktops simply have no webcam
     else:
         shown = False
@@ -213,12 +213,12 @@ def av_test(out, desktop=False):
             if r.returncode == 0:
                 shown = True
                 break
-        res["webcam"] = shown and ask_yn("تصویر صاف نظر آئی؟")
+        res["webcam"] = shown and ask_yn("Tasveer saaf nazar aayi?")
     # fingerprint
-    print("\n[4/4] فنگر پرنٹ سینسر")
+    print("\n[4/4] FINGERPRINT SENSOR")
     fp = fingerprint_info()
-    print("ملا: %s" % fp["model"] if fp["found"] else
-          "USB پر سینسر نہیں ملا (اگر لیپ ٹاپ میں ہے تو شاید اندرونی بس پر ہو)")
+    print("Mila: %s" % fp["model"] if fp["found"] else
+          "USB par sensor nahi mila (agar laptop me hai to shayad internal bus par ho)")
     res["fingerprint"] = fp
     save({"av": res}, out)
 
