@@ -62,22 +62,27 @@ has_screen() { [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }
 
 # ---- sanity checks ----------------------------------------------------------
 say "=== GHAZI & LUQMAN  |  Forensic Auditor Pro (Laptop + Desktop) ==="
-for tool in python3 dmidecode smartctl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    warn "'$tool' install nahi hai. Pehle: bash $BASE/setup.sh"
-    if ask_yn "Abhi setup.sh chalayen?"; then
-      bash "$BASE/setup.sh"
-      if [ -f "$AUDIT/env.sh" ]; then
-        # shellcheck source=/dev/null
-        . "$AUDIT/env.sh"
-      fi
-    else
-      exit 1
+need_setup() {
+  local t
+  for t in python3 dmidecode smartctl ffmpeg tesseract qrencode; do
+    command -v "$t" >/dev/null 2>&1 || return 0
+  done
+  python3 -c "import fpdf, uharfbuzz, qrcode, PIL" >/dev/null 2>&1 || return 0
+  return 1
+}
+if need_setup; then
+  warn "Kuch zaroori cheezein is boot me install nahi hain (live Ubuntu har baar saaf hota hai)."
+  warn "USB ke cache se wapis lag jayengi, internet ki zaroorat nahi."
+  if [ "$AUTO" -eq 1 ] || ask_yn "Abhi setup.sh chalayen?"; then
+    bash "$BASE/setup.sh"
+    if [ -f "$AUDIT/env.sh" ]; then
+      # shellcheck source=/dev/null
+      . "$AUDIT/env.sh"
     fi
-    break
+  else
+    exit 1
   fi
-done
-# "sudo -v" is not supported by every sudo implementation (newer Ubuntu), so fall back to "sudo true"
+fi
 # in the live session sudo needs no password: check that silently first, so nothing is asked
 sudo -n true 2>/dev/null || sudo -v 2>/dev/null || sudo true || {
   warn "sudo chahiye (dmidecode / smartctl ke liye)"
@@ -241,14 +246,38 @@ for pair in "Front:Samne ki (Front)" "Back:Peeche ki (Back)" "Bottom:$bottom_lab
 done
 fi
 
+# ---- Photos dropped into the Photos/ folder of the USB (from phone or PC) are picked up by name ----
+if [ -d "$BASE/Photos" ]; then
+  for f in "$BASE/Photos"/*; do
+    [ -f "$f" ] || continue
+    n="$(basename "$f")"
+    n="${n,,}"
+    case "$n" in
+      *front*) k=Front ;;
+      *back*) k=Back ;;
+      *bottom* | *under* | *neeche*) k=Bottom ;;
+      *serial* | *sticker* | *label*) k=Serial ;;
+      *) continue ;;
+    esac
+    python3 "$AUDIT/hwtests.py" photo "$f" "$REPORTS/Photo_${k}.jpg" >/dev/null 2>&1 &&
+      echo "Photos/ se mili: $(basename "$f") -> Photo_${k}.jpg"
+  done
+fi
+
+# ---- Automatic tests (no person needed): speaker+mic loopback, webcam via ffmpeg, keyboard/touchpad devices ----
+say "AUTO TESTS: speaker + mic (khud sunta hai), webcam (ffmpeg), keyboard/touchpad devices"
+echo "Kamre me shanti rakhen, 10 second laggenge. Laptop ki awaz tez baje gi."
+python3 "$AUDIT/autotests.py" --out "$WORK/auto.json" --img-dir "$REPORTS" "${av_flag[@]}" ||
+  warn "Auto tests poore nahi chale (koi masla nahi, baqi audit chalega)"
+
 # ---- Step 6: audit + PDF + QR ----------------------------------------------
 say "STEP 6/6: AUDIT, REPORT, PDF aur QR CODE"
 hw_args=()
-for f in screen keyboard av usb; do
+for f in auto screen keyboard av usb; do
   [ -f "$WORK/$f.json" ] && hw_args+=(--hw "$WORK/$f.json")
 done
 
-python3 "$AUDIT/audit.py" --out "$REPORTS" --manual "$WORK/manual.json" --mode "$mode" --history "$REPORTS_ROOT/history.csv" "${hw_args[@]}" \
+python3 "$AUDIT/audit.py" --out "$REPORTS" --manual "$WORK/manual.json" --mode "$mode" --photos "$REPORTS" --history "$REPORTS_ROOT/history.csv" "${hw_args[@]}" \
   --stress-secs "${STRESS_SECS:-90}" || {
   warn "audit.py me masla aaya"
   exit 1

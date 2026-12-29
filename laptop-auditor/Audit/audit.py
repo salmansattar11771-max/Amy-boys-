@@ -78,7 +78,8 @@ MODE_NAME = {"laptop": "لیپ ٹاپ", "desktop": "ڈیسک ٹاپ"}
 # Checks that make no sense on a desktop are removed from the report (not shown as 'no data')
 INAPPLICABLE = {"laptop": set(), "desktop": {"battery", "charger"}}
 CRITICAL_DESKTOP = {"ssd", "thermal", "ramtest", "sticker"}
-WEIGHTS.update({"ssd2": 6, "ssd3": 4, "ssd4": 4, "selftest": 4, "security": 2, "prevdata": 4, "usbports": 4})
+WEIGHTS.update({"ssd2": 6, "ssd3": 4, "ssd4": 4, "selftest": 4, "security": 2, "prevdata": 4, "usbports": 4,
+                "inputdev": 3, "photoai": 2})
 CRITICAL.add("selftest")
 CRITICAL_DESKTOP.add("selftest")
 
@@ -1114,8 +1115,15 @@ def check_sticker(p, manual):
         return finding("sticker", name, NA, "اسٹیکر کا سیریل درج نہیں کیا گیا")
     if not sysn or is_placeholder(p["system"].get("Serial Number", "")):
         return finding("sticker", name, WARN, "اسٹیکر: %s مگر سافٹ ویئر میں سیریل خالی ہے" % st, "Sticker vs empty serial")
+    ocr = manual.get("sticker_source") == "ocr"
     if st == sysn:
-        return finding("sticker", name, OK, "دونوں سیریل ایک جیسے ہیں: %s" % st, "Sticker serial matches")
+        read = manual.get("sticker_ocr_read")
+        extra = " (تصویر سے خودکار پڑھا%s)" % ("؛ OCR نے لکھا: %s" % read if read and norm_serial(read) != sysn else "") if ocr else ""
+        return finding("sticker", name, OK, "دونوں سیریل ایک جیسے ہیں: %s%s" % (st, extra), "Sticker serial matches")
+    if ocr:      # OCR can misread: never a hard accusation, ask the buyer to look at the sticker
+        return finding("sticker", name, WARN,
+                       "تصویر سے خودکار پڑھا: %s | سافٹ ویئر: %s۔ نہیں ملے۔ OCR میں غلطی ہو سکتی ہے، اسٹیکر خود پڑھ کر دیکھیں" % (st, sysn),
+                       "Sticker (OCR) differs - check by eye")
     return finding("sticker", name, BAD, "اسٹیکر: %s | سافٹ ویئر: %s۔ نہیں ملتے، بورڈ یا باڈی بدلی ہو سکتی ہے" % (st, sysn),
                    "Sticker serial MISMATCH")
 
@@ -1159,9 +1167,49 @@ def check_hw(hw, mode="laptop"):
             probs.append("ویب کیم خراب/نہیں ملا")
         fp = av.get("fingerprint", {})
         fpt = "فنگر پرنٹ: %s" % ("ملا (%s)" % fp.get("model", "") if fp.get("found") else "USB پر نہیں ملا (اندرونی SPI سینسر ہو تو نظر نہیں آتا)")
+        auto = ""
+        if av.get("auto"):
+            au, cam = av.get("audio") or {}, av.get("camera") or {}
+            auto = " | خودکار ٹیسٹ: آواز (%s) - %s؛ کیمرا: %s" % (
+                "SNR بائیں %s dB، دائیں %s dB" % (au.get("snr_left_db"), au.get("snr_right_db")),
+                au.get("note", "—"), cam.get("note", "—"))
         out.append(finding("avtest", "سپیکر / مائیک / کیمرا / فنگر پرنٹ", WARN if probs else OK,
-                           ("؛ ".join(probs) + "۔ " if probs else "سپیکر، مائیک، کیمرا ٹھیک۔ ") + fpt,
+                           ("؛ ".join(probs) + "۔ " if probs else "سپیکر، مائیک، کیمرا ٹھیک۔ ") + fpt + auto,
                            "AV issues %d" % len(probs)))
+    inp = hw.get("input")
+    if inp is None:
+        out.append(finding("inputdev", "کی بورڈ / ٹچ پیڈ (ڈیوائس چیک)", NA, "ٹیسٹ نہیں چلا"))
+    else:
+        probs = []
+        if inp.get("keyboards", 0) < 1:
+            probs.append("کی بورڈ ڈیوائس نہیں ملی")
+        if mode == "laptop" and inp.get("touchpads", 0) < 1:
+            probs.append("ٹچ پیڈ ڈیوائس نہیں ملی")
+        elif mode == "laptop" and not inp.get("fallback") and not inp.get("touchpad_scroll2"):
+            probs.append("ٹچ پیڈ دو انگلی اسکرول ظاہر نہیں کر رہا")
+        info = "کی بورڈ: %s | ٹچ پیڈ: %s (ٹیپ: %s، دو انگلی اسکرول: %s)" % (
+            inp.get("keyboards", 0), inp.get("touchpads", 0), "ہاں" if inp.get("touchpad_tap") else "نہیں",
+            "ہاں" if inp.get("touchpad_scroll2") else "نہیں")
+        out.append(finding("inputdev", "کی بورڈ / ٹچ پیڈ (ڈیوائس چیک)", WARN if probs else OK,
+                           ("؛ ".join(probs) + "۔ " if probs else "") + info
+                           + "۔ (کیز خود دبنے کا ٹیسٹ صرف مکمل موڈ میں ہوتا ہے)", "Input devices %d problems" % len(probs)))
+    pa = hw.get("photoai")
+    try:
+        import vision
+        flags, notes = vision.photo_summary(pa) if pa else ([], [])
+    except ImportError:
+        flags, notes = [], []
+    if pa and pa.get("photos") and any("error" not in v for v in pa["photos"].values()):
+        if flags:
+            out.append(finding("photoai", "تصاویر کا خودکار AI جائزہ", WARN,
+                               "AI (%s) کو یہ نظر آیا: %s۔ یہ چھوٹے ماڈل کا اندازہ ہے، تصویر خود دیکھ کر تصدیق کریں۔ %s" % (
+                                   pa.get("model"), "، ".join(flags), " ".join(notes)), "Photo AI: " + ",".join(flags)))
+        else:
+            out.append(finding("photoai", "تصاویر کا خودکار AI جائزہ", OK,
+                               "AI (%s) کو کوئی نمایاں خراش/ڈینٹ/ٹوٹ پھوٹ نظر نہیں آئی (اندازہ)۔ %s" % (pa.get("model"), " ".join(notes)),
+                               "Photo AI: nothing obvious"))
+    else:
+        out.append(finding("photoai", "تصاویر کا خودکار AI جائزہ", NA, "تصاویر نہیں ملیں یا ویژن ماڈل دستیاب نہیں"))
     usb = hw.get("usb")
     if usb and usb.get("ports"):
         probs = []
@@ -1388,18 +1436,31 @@ def ensure_ollama():
     return False
 
 
-def pick_model(forced=None):
+def ram_gb():
     try:
-        installed = [m["name"] for m in _ollama("/api/tags", timeout=5).get("models", [])]
-    except Exception:
-        return None
+        with open("/proc/meminfo") as fh:
+            return int(fh.readline().split()[1]) / 1024.0 / 1024.0
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
+def pick_model(forced=None, installed=None, ram=None):
+    """Text model by the RAM of THIS machine: 10 GB+ -> best installed (qwen3:8b), else the small one."""
+    if installed is None:
+        try:
+            installed = [m["name"] for m in _ollama("/api/tags", timeout=5).get("models", [])]
+        except Exception:
+            return None
     want = forced or os.environ.get("AUDIT_MODEL")
     if want and want in installed:
         return want
-    for m in PREFERRED_MODELS:
+    ram = ram_gb() if ram is None else ram
+    order = PREFERRED_MODELS if ram >= 10 else ["qwen2.5:3b", "qwen2.5:1.5b", "qwen2.5:7b", "qwen3:8b"]
+    for m in order:
         if m in installed:
             return m
-    return installed[0] if installed else None
+    text_only = [m for m in installed if not re.search(r"vl|moondream|llava", m)]
+    return text_only[0] if text_only else None
 
 
 def build_prompt(result, manual, meta):
@@ -1427,7 +1488,7 @@ def ai_explain(result, manual, meta, forced_model=None):
     if not model:
         return None
     payload = {"model": model, "prompt": build_prompt(result, manual, meta), "stream": False,
-               "think": False, "options": {"temperature": 0.2, "num_ctx": 8192}}
+               "think": False, "keep_alive": 0, "options": {"temperature": 0.2, "num_ctx": 8192}}
     for attempt in range(2):
         try:
             txt = _ollama("/api/generate", payload, timeout=900).get("response", "")
@@ -1541,6 +1602,27 @@ def run(args):
     else:
         print("ڈیٹا جمع ہو رہا ہے ... (stress test میں %d سیکنڈ لگیں گے)" % args.stress_secs)
         raw = collect_raw(args.stress_secs, args.skip_net)
+    photo_dir = args.photos or args.out
+    if not args.no_vision:
+        try:
+            import vision
+            if any(os.path.exists(os.path.join(photo_dir, "Photo_%s.jpg" % k)) for k in vision.PHOTO_KEYS):
+                print("تصاویر کا خودکار تجزیہ (OCR + AI ویژن) ...")
+                if not args.no_ai:
+                    ensure_ollama()
+                dmi = kv(raw.get("dmi_system", "")).get("Serial Number", "")
+                analysis = vision.analyze_photos(photo_dir, dmi, use_vision=not args.no_ai)
+                hw["photoai"] = analysis
+                ser = analysis.get("serial") or {}
+                if not manual.get("sticker_serial") and (ser.get("matched") or ser.get("best")):
+                    manual["sticker_source"] = "ocr"
+                    if ser.get("matched"):      # sticker text equals (or is one OCR slip from) the BIOS serial
+                        manual["sticker_serial"] = dmi
+                        manual["sticker_ocr_read"] = ser["matched"]
+                    else:
+                        manual["sticker_serial"] = ser.get("best")
+        except ImportError:
+            pass
     result = evaluate(raw, manual, hw, None if args.mode == "auto" else args.mode)
     meta = meta_of(result["parsed"], raw, result["mode"])
     ai_text = None
@@ -1580,6 +1662,8 @@ def main(argv=None):
                     help="machine type (auto = from DMI chassis / battery)")
     ap.add_argument("--detect-mode", action="store_true", help="print laptop|desktop and exit")
     ap.add_argument("--history", help="CSV file to append one summary line per audit")
+    ap.add_argument("--photos", help="folder with Photo_Front/Back/Bottom/Serial.jpg (default: --out)")
+    ap.add_argument("--no-vision", action="store_true", help="skip OCR / vision analysis of the photos")
     ap.add_argument("--no-ai", action="store_true")
     ap.add_argument("--model", help="force an Ollama model name")
     ap.add_argument("--stress-secs", type=int, default=90)

@@ -45,3 +45,19 @@ SSD wipe state, LCD replacement. The report says this at the bottom: it is an es
 
 GitHub Actions runs the same tests on every commit. Optional Telegram alert: add the repo secrets
 `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+
+
+## Automatic mode (no questions)
+`bash run.sh --auto` reads everything the software can read by itself, and also runs automatic tests:
+speaker + microphone (the laptop plays tones and listens with its own mic), webcam (ffmpeg frame check),
+keyboard / touchpad devices (libinput). Photos copied into the `Photos/` folder of the USB (name contains
+front / back / bottom / serial) are analysed automatically: the serial sticker is read with tesseract OCR and
+compared with the BIOS serial; Front/Back/Bottom go to a local vision model (qwen2.5vl:3b, moondream as the
+light backup) which reports scratches, dents, cracks, missing screws, torn seals (an estimate, shown as a warning).
+Not possible from inside the machine: dead pixels on its own screen, stiff keys. Those are in the full mode (`bash run.sh`).
+
+## One-time full setup (fast internet) - everything stays on the USB
+`bash setup.sh` (or `--lite`, `--verify`). Caches apt packages, python wheels, Ollama (CPU build) and the AI models
+(qwen2.5:3b, qwen3:8b, qwen2.5vl:3b, moondream) under `Audit/cache/`; long timeouts, resumable downloads, up to
+5 retry rounds, and a final [OK]/[KAMI] checklist. Later boots restore from the USB without internet.
+The text model is picked at run time from the RAM of the machine under test (10 GB+ -> qwen3:8b, else qwen2.5:3b).
