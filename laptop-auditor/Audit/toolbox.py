@@ -96,7 +96,7 @@ def bios_inspect(folder, dump):
             report = copy + ".report.txt"
             if name == "UEFIExtract" and os.path.exists(report):
                 with open(report, errors="replace") as fh:
-                    text = fh.read()
+                    text += fh.read()
             if code == 0 and "may be corrupted" in text:
                 code = 1
             if code == 0:
