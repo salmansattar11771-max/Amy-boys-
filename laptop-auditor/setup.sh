@@ -23,10 +23,12 @@ CACHE="$AUDIT/cache"
 mkdir -p "$AUDIT" "$BASE/Reports" "$BASE/Photos" "$CACHE/debs" "$CACHE/wheels" "$CACHE/ollama_models"
 
 LITE=0
+NO_MODELS=0
 VERIFY_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --lite) LITE=1 ;;
+    --no-models) NO_MODELS=1 ;;
     --verify) VERIFY_ONLY=1 ;;
   esac
 done
@@ -82,9 +84,12 @@ step_apt() {
     echo "USB cache se install ho raha hai (internet ki zaroorat nahi) ..."
     sudo apt-get install -y --no-download "$CACHE"/debs/*.deb >/dev/null 2>&1 ||
       sudo dpkg -i "$CACHE"/debs/*.deb >/dev/null 2>&1
+    # a partial cache must not leave apt broken for everything that follows
+    sudo apt-get --fix-broken install -y --no-download >/dev/null 2>&1
   fi
   apt_missing || return 0
   if internet_ok; then
+    sudo apt-get "${APT_OPTS[@]}" --fix-broken install -y
     sudo add-apt-repository -y universe >/dev/null 2>&1
     sudo apt-get "${APT_OPTS[@]}" update
     if ! sudo apt-get "${APT_OPTS[@]}" install -y "${APT_PKGS[@]}"; then
@@ -268,8 +273,9 @@ for round in 1 2 3 4 5; do
   step_pip
   step_sensors
   step_ollama
-  step_models
+  [ "$NO_MODELS" -eq 1 ] || step_models
   verify_all
+  [ "$NO_MODELS" -eq 1 ] && break
   [ "$MISSING" -eq 0 ] && break
   if [ "$round" -lt 5 ]; then
     warn "Kuch cheezein baqi hain: dobara koshish (round $((round + 1))/5) ..."

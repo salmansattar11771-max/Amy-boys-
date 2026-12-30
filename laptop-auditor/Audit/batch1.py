@@ -6,6 +6,7 @@ import audit
 import pro
 
 ADVICE = {"High": "AVOID (Risky / Masla Hai)", "Medium": "NEGOTIATE (Price Kam Karwayein)", "Low": "BUY (Theek Hai)"}
+ADVISORY = ("Ethernet", "Network errors", "Firmware security", "TPM", "USB")    # settings or cabling
 MANUAL = "Khud check karein: keyboard, dead pixel, body/hinge, awaz"
 
 
@@ -31,6 +32,8 @@ def risk(report, raw, rows):
     if dumps:
         add(2 if dumps >= 10 else 1, "Windows crash (BSOD) files: %d" % dumps)
     for name, status, _ in rows:
+        if status == "warn" and name.startswith(ADVISORY):
+            continue
         if status == "bad":
             add(2, name + " fail")
         elif status == "warn":
@@ -77,7 +80,7 @@ def ai_text(level, why):
     if not model:
         return None
     prompt = ("Used computer buyer ko 3 chhoti lines Roman Urdu me aur phir 3 lines English me samjhao. "
-              "Faisla badalna mana hai. Nayi baat mat banao. Faisla: %s. Wajah: %s" % (ADVICE[level], "; ".join(why[:3])))
+              "Phir dukandar se qeemat par baat ke 3 narm jumle likho. Faisla badalna mana hai. Nayi baat mat banao. Faisla: %s. Wajah: %s" % (ADVICE[level], "; ".join(why[:3])))
     try:
         reply = audit._ollama("/api/generate", {"model": model, "prompt": prompt, "stream": False}, timeout=420)
         return re.sub(r"<think>.*?</think>", "", reply.get("response", ""), flags=re.S).strip()[:1500] or None

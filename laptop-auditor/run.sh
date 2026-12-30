@@ -97,7 +97,7 @@ if need_setup; then
   warn "Kuch zaroori cheezein is boot me install nahi hain (live Ubuntu har baar saaf hota hai)."
   warn "USB ke cache se wapis lag jayengi, internet ki zaroorat nahi."
   if [ "$AUTO" -eq 1 ] || ask_yn "Abhi setup.sh chalayen?"; then
-    bash "$BASE/setup.sh"
+    bash "$BASE/setup.sh" --no-models
     if [ -f "$AUDIT/env.sh" ]; then
       # shellcheck source=/dev/null
       . "$AUDIT/env.sh"

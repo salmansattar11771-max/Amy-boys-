@@ -237,6 +237,12 @@ def make_pdf(d, out_dir, photos_dir=None):
                 pdf.add_page()
             pdf.image(soak_png, x=pdf.l_margin, y=pdf.get_y() + 2, w=W)
             pdf.set_y(pdf.get_y() + W * 0.4 + 4)
+        import forecast
+        heading("سودا شیٹ: باقی عمر اور دکاندار سے سوال")
+        for t in forecast.lines(x):
+            line(t, 13, "B", "R", 8)
+        for t in forecast.questions(x):
+            line("• " + t, 13, "", "R", 8)
         qr_file = os.path.join(out_dir, "Passport_QR.png")
         if x.get("signed_qr") and os.path.exists(qr_file):
             if pdf.get_y() > pdf.h - 100:
@@ -274,7 +280,7 @@ def make_pdf(d, out_dir, photos_dir=None):
         pdf.image(qr_path, x=(pdf.w - 70) / 2, y=pdf.get_y() + 4, w=70)
         pdf.set_y(pdf.get_y() + 78)
     line("موبائل کے کیمرے سے اسکین کریں: ماڈل، سیریل، اسکور اور اہم خرابیوں کا خلاصہ کھلے گا۔", 10, "", "C", 6)
-    line("(QR میں صرف خلاصہ آ سکتا ہے، مکمل رپورٹ یہی PDF ہے۔)", 9, "", "C", 6, (110, 110, 110))
+    line("کیو آر میں صرف خلاصہ ہے۔ مکمل رپورٹ یہی فائل ہے۔", 9, "", "C", 6, (110, 110, 110))
 
     pdf_path = os.path.join(out_dir, "Laptop_Report_%s_%s.pdf" % (m["serial_safe"], m["date"]))
     pdf.output(pdf_path)

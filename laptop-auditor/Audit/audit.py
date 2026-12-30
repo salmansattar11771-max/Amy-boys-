@@ -191,10 +191,14 @@ def windows_info():
         info = {}
         target = os.path.join(tmp, "Windows", "System32")
         if os.path.isdir(target):
-            out = sh("stat -c %%W '%s'" % target).strip()
-            if not out.isdigit() or int(out) <= 0:
-                out = sh("stat -c %%Y '%s'" % target).strip()
-            info["install_epoch"] = int(out) if out.isdigit() else None
+            try:        # registry date only: folder timestamps change with updates and mounts
+                import time as _t
+
+                import reinstall
+                day = reinstall.install_date(os.path.join(tmp, reinstall.SOFTWARE))
+                info["install_epoch"] = int(_t.mktime(day.timetuple()))
+            except Exception:
+                info["install_epoch"] = None
             skip = {"public", "default", "default user", "all users", "desktop.ini", "defaultuser0"}
             users = os.path.join(tmp, "Users")
             profiles = []
@@ -852,6 +856,7 @@ def check_gpu(p, manual, raw):
 
 
 def check_ports(p, manual, raw):
+    info_note = False
     name = "پورٹس اور وائی فائی"
     all_pci = raw.get("lspci_all", "")
     if not all_pci and not raw.get("lsusb_t"):
@@ -865,13 +870,15 @@ def check_ports(p, manual, raw):
     if not wifi:
         probs.append("وائی فائی کارڈ نہیں ملا")
     if re.search(r"Hard blocked: yes", raw.get("rfkill", "")):
-        probs.append("وائی فائی/بلوٹوتھ ہارڈ بلاکڈ ہے")
+        info_note = True    # a switch or airplane mode, not a fault
     bt = bool(re.search(r"bluetooth", raw.get("lsusb", "") + raw.get("rfkill", ""), re.I))
     info = "بلوٹوتھ: %s | USB اسپیڈز: %s | وائی فائی: %s | اسپیڈ ٹیسٹ: %s" % ("ہے" if bt else "نہیں ملا",
         "، ".join("%dM" % s for s in speeds) or "—", wifi[0][:70] if wifi else "—",
         ("%s Mbps" % mbps) if mbps else "انٹرنیٹ نہیں تھا / ناپا نہیں")
     if probs:
         return finding("ports", name, WARN, "؛ ".join(probs) + "۔ " + info, "Ports/WiFi issue")
+    if info_note:
+        info += " | وائی فائی/بلوٹوتھ سوئچ سے بند ہیں (چلا کر دیکھیں)"
     return finding("ports", name, OK, info, "WiFi " + (wifi[0][:30] if wifi else "?"))
 
 
@@ -889,7 +896,7 @@ def check_thermal(p, manual, raw):
     elif mx >= 80:
         status = WARN
         probs.append("لوڈ پر %.0f°C (80 سے اوپر)" % mx)
-    if p["fans_after"] and all(f == 0 for f in p["fans_after"]):
+    if p["fans_after"] and all(f == 0 for f in p["fans_after"]) and not fanless(cpu.get("model"), mx):
         status = BAD if status == BAD else WARN
         probs.append("لوڈ کے دوران پنکھا 0 RPM")
     if raw.get("mhz_after") and cpu.get("max_mhz") and raw["mhz_after"] < 0.55 * cpu["max_mhz"]:
@@ -985,7 +992,9 @@ def check_mfgdate(p, manual):
     if p["bios_date"]:
         years["بایوس"] = p["bios_date"].year
     if p["edid"]:
-        years["اسکرین"] = p["edid"]["year"]
+        bios_year = p["bios_date"].year if p["bios_date"] else None
+        if not (bios_year and bios_year - p["edid"]["year"] >= 4):    # panels often carry a dummy year
+            years["اسکرین"] = p["edid"]["year"]
     if p["battery"].get("date"):
         years["بیٹری"] = int(p["battery"]["date"][:4])
     if not years:
@@ -1011,20 +1020,25 @@ def check_mfgdate(p, manual):
         for part, yr in years.items():
             if int(cy) - yr >= 2:
                 probs.append("دکاندار %s کا کہہ رہا ہے مگر %s %d کا ہے" % (cy, part, yr))
-    if not cy and today().year - oldest >= 6:
-        probs.append("سب سے پرانا پرزہ %d کا ہے (%d سال پرانا)" % (oldest, today().year - oldest))
+    if not cy and today().year - oldest >= 6:     # age alone is information, not a mismatch
+        info += " | " + ("سب سے پرانا پرزہ %d کا ہے (%d سال پرانا)" % (oldest, today().year - oldest))
     if probs:
         return finding("mfgdate", name, BAD if hard else WARN, "؛ ".join(probs) + "۔ " + info, "Age mismatch vs claim")
     return finding("mfgdate", name, OK, info, "Oldest part %d" % oldest)
 
 
 def is_rotational(lsblk):
-    """True if lsblk's ROTA column (last) says spinning disk."""
-    for line in (lsblk or "").splitlines():
-        parts = line.split()
-        if parts:
-            return parts[-1] == "1"
-    return False
+    """ROTA (last column) of the internal drive. NVMe wins; a USB stick must not decide this."""
+    rows = [line.split() for line in (lsblk or "").splitlines() if line.split()]
+    if any(r[0].startswith("nvme") for r in rows):
+        return False
+    disks = [r for r in rows if not r[0].startswith(("loop", "zram", "sr"))]
+    return bool(disks) and all(r[-1] == "1" for r in disks)
+
+
+def fanless(model, max_temp):
+    """Intel Y-series laptops usually have no fan; only believe that while they stay cool."""
+    return bool(re.search(r"i\d-\d{1,2}Y\d\d|m[357]-\d{1,2}Y\d\d", model or "")) and max_temp < 80
 
 
 def check_diskspeed(p, raw):
