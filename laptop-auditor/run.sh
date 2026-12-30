@@ -16,10 +16,17 @@ set -u
 # --auto : no questions at all. Only what the software can read by itself (serials, SSD, battery,
 # CPU, RAM, heat, BIOS, display, charger ...). Physical checks and claims are left out of the score.
 AUTO=0
-for arg in "$@"; do
-  case "$arg" in
+EXTRA=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     --auto | -a) AUTO=1 ;;
+    --ram-deep) EXTRA+=(--ram-deep) ;;
+    --compare)
+      EXTRA+=(--compare "$(realpath "${2:-}")")
+      shift
+      ;;
   esac
+  shift
 done
 
 BASE="${AUDIT_BASE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
@@ -286,6 +293,7 @@ python3 "$AUDIT/report_maker.py" --report "$REPORTS/report.json" --out "$REPORTS
   warn "PDF nahi ban saka (fonts: sudo apt install fonts-noto-core)"
   exit 1
 }
+python3 "$AUDIT/extras.py" "$REPORTS" "${EXTRA[@]}" || warn "izafi checks nahi chale"
 
 say "TAYYAR! Is machine ki report: $REPORTS"
 echo "Tamam machines ka khulasa: $REPORTS_ROOT/history.csv"

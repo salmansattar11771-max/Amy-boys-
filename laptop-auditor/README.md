@@ -61,3 +61,10 @@ Not possible from inside the machine: dead pixels on its own screen, stiff keys.
 (qwen2.5:3b, qwen3:8b, qwen2.5vl:3b, moondream) under `Audit/cache/`; long timeouts, resumable downloads, up to
 5 retry rounds, and a final [OK]/[KAMI] checklist. Later boots restore from the USB without internet.
 The text model is picked at run time from the RAM of the machine under test (10 GB+ -> qwen3:8b, else qwen2.5:3b).
+
+## Izafi features
+
+- `bash run.sh --auto --ram-deep` (lambi RAM test)
+- `bash run.sh --auto --compare Reports/<purana>/Raw_Data.json`
+- `python3 Audit/extras.py --verify report.json shop_public.pem`
+- Natija `Extras.md` me (score/PDF me shamil nahi). `Audit/keys/` private rakhein; public key buyer ko alag se dein.

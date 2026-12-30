@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Extra read-only checks after the main audit: network, firmware, RAM, compare, signature."""
+import argparse, json, os, re, shutil, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import audit  # noqa: E402
+
+
+def cmd(args, timeout=60):
+    if not shutil.which(args[0]):
+        return None, ""
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout, errors="replace")
+        return r.returncode, r.stdout + r.stderr
+    except (OSError, subprocess.TimeoutExpired):
+        return None, ""
+
+
+def parse_ethtool(text):
+    speed = re.search(r"^\s*Speed:\s*(\d+)Mb/s", text, re.M)
+    modes = re.search(r"Supported link modes:(.*?)(?:\n\s*Supported pause|\Z)", text, re.S)
+    top = max([int(x) for x in re.findall(r"(\d+)base", modes.group(1))] or [0]) if modes else 0
+    now = int(speed.group(1)) if speed else 0
+    half = bool(re.search(r"Duplex:\s*Half", text))
+    status = "na" if not now else ("warn" if half or now < min(top, 1000) else "ok")
+    return status, "speed %s / max %s Mb/s%s" % (now or "?", top or "?", ", half duplex" if half else "")
+
+
+def nic_checks(root="/sys/class/net"):
+    out = []
+    for n in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        if n.startswith(("en", "eth")):
+            status, detail = parse_ethtool(cmd(["ethtool", n])[1])
+            out.append(("Ethernet " + n, status, detail))
+    return out or [("Ethernet", "na", "port nahi mila")]
+
+
+def firmware_check():
+    code, text = cmd(["fwupdmgr", "security", "--force"], 120)
+    m = re.search(r"HSI:\s*(\d)", text)
+    if code is None or not m:
+        return ("Firmware security (HSI)", "na", "fwupdmgr se data nahi mila")
+    bad = "!" in text or m.group(1) == "0"
+    return ("Firmware security (HSI)", "warn" if bad else "ok", "HSI:%s (BIOS settings check karein)" % m.group(1))
+
+
+def safe_ram_mb(available_mb):
+    """Always leave 1.5 GB free so the live session does not die."""
+    mb = int(available_mb) - 1536
+    return mb if mb >= 256 else 0
+
+
+def ram_deep():
+    with open("/proc/meminfo") as fh:
+        avail = int(re.search(r"MemAvailable:\s+(\d+)", fh.read()).group(1)) / 1024
+    mb = safe_ram_mb(avail)
+    if not mb or not shutil.which("memtester"):
+        return ("Deep RAM test", "na", "skip: memtester ya khali RAM nahi")
+    sudo = [] if os.geteuid() == 0 else ["sudo", "-n"]
+    code, text = cmd(sudo + ["memtester", "%dM" % mb, "1"], 3600)
+    if code == 0:
+        return ("Deep RAM test", "ok", "%d MB, 1 pass, koi error nahi" % mb)
+    if "FAILURE" in text or (code is not None and code & 6):
+        return ("Deep RAM test", "bad", "%d MB test me RAM error" % mb)
+    return ("Deep RAM test", "na", "test poora nahi chala")
+
+
+def fingerprint_parts(raw):
+    p = audit.parse_all(raw)
+    ssd, edid = p.get("ssd") or {}, p.get("edid") or {}
+    bat = p.get("battery") or {}
+    return {
+        "Machine serial": p["system"].get("Serial Number"),
+        "BIOS version": p["bios"].get("Version"),
+        "CPU": p["cpu"].get("model"),
+        "RAM": sorted("%s/%s" % (r.get("size_mb"), r.get("serial")) for r in p.get("ram") or []),
+        "SSD": "%s/%s" % (ssd.get("model"), ssd.get("serial")),
+        "Battery design Wh": bat.get("design_wh"),
+        "Display": {k: v for k, v in edid.items() if k != "connector"},
+    }
+
+
+def compare(old_raw, new_raw):
+    old, new = fingerprint_parts(old_raw), fingerprint_parts(new_raw)
+    changed = [k for k in new if old.get(k) != new[k]]
+    if "Machine serial" in changed:
+        return [("Purani report se muqabla", "warn", "serial alag hai: shayad doosri machine")]
+    if changed:
+        return [("Purani report se muqabla", "warn", "badla hua: " + ", ".join(changed))]
+    return [("Purani report se muqabla", "ok", "koi purza badla hua nahi mila")]
+
+
+def sign(folder, keydir):
+    """Ed25519 signature over report.json and the PDF(s), via openssl."""
+    if not shutil.which("openssl"):
+        return False
+    os.makedirs(keydir, exist_ok=True)
+    key, pub = os.path.join(keydir, "shop_private.pem"), os.path.join(keydir, "shop_public.pem")
+    if not os.path.exists(key):
+        if cmd(["openssl", "genpkey", "-algorithm", "ed25519", "-out", key])[0] != 0:
+            return False
+    cmd(["openssl", "pkey", "-in", key, "-pubout", "-out", pub])
+    shutil.copy(pub, os.path.join(folder, "shop_public.pem"))
+    names = [n for n in os.listdir(folder) if n == "report.json" or n.endswith(".pdf")]
+    return bool(names) and all(cmd(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", key, "-in",
+                   os.path.join(folder, n), "-out", os.path.join(folder, n + ".sig")])[0] == 0 for n in names)
+
+
+def verify(path, pub):
+    return cmd(["openssl", "pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", pub,
+                "-in", path, "-sigfile", path + ".sig"])[0] == 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Extra checks / verify a signed report")
+    ap.add_argument("folder", nargs="?", help="report folder")
+    ap.add_argument("--ram-deep", action="store_true")
+    ap.add_argument("--compare", help="old Raw_Data.json")
+    ap.add_argument("--verify", nargs=2, metavar=("FILE", "PUBLIC_KEY"))
+    a = ap.parse_args(argv)
+    if a.verify:
+        ok = verify(*a.verify)
+        print("ASLI (signature theek)" if ok else "SHAK: signature match nahi hui")
+        return 0 if ok else 1
+    if not a.folder:
+        ap.error("report folder dein")
+    rows = nic_checks() + [firmware_check()]
+    if a.ram_deep:
+        rows.append(ram_deep())
+    if a.compare:
+        try:
+            with open(a.compare, encoding="utf-8") as o, open(os.path.join(a.folder, "Raw_Data.json"), encoding="utf-8") as n:
+                rows += compare(json.load(o), json.load(n))
+        except (OSError, ValueError):
+            rows.append(("Purani report se muqabla", "na", "file parhi nahi ja saki"))
+    text = "# Izafi checks (score me shamil nahi)\n\n" + "".join("- [%s] %s: %s\n" % (s.upper(), n, d) for n, s, d in rows)
+    with open(os.path.join(a.folder, "Extras.md"), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    print(text)
+    print("Signature: %s" % ("lag gayi" if sign(a.folder, os.path.join(HERE, "keys")) else "nahi lag saki"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

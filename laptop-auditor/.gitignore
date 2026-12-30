@@ -6,3 +6,4 @@ Audit/env.sh
 out/
 .pytest_cache/
 *.zip
+Audit/keys/

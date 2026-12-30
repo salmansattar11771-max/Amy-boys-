@@ -106,8 +106,11 @@ def match_serial(cands, dmi_serial):
         ratio = difflib.SequenceMatcher(None, want, got).ratio() if want else 0
         if ratio > best_ratio:
             best, best_ratio = c, ratio
-    if want and len(want) >= 7 and best and best_ratio >= 0.85:      # one OCR slip (e.g. 3 read as S)
-        return best, best
+    got = norm_serial(best)
+    if len(want) >= 7 and len(got) == len(want):      # exactly one known OCR slip (e.g. 3 read as S)
+        diff = [{x, y} for x, y in zip(want, got) if x != y]
+        if len(diff) == 1 and diff[0] in ({"3", "S"}, {"5", "S"}, {"8", "B"}, {"6", "G"}):
+            return best, best
     return None, best or (cands[0] if cands else None)
 
 
