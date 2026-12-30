@@ -68,3 +68,6 @@ The text model is picked at run time from the RAM of the machine under test (10 
 - `bash run.sh --auto --compare Reports/<purana>/Raw_Data.json`
 - `python3 Audit/extras.py --verify report.json shop_public.pem`
 - Natija `Extras.md` me (score/PDF me shamil nahi). `Audit/keys/` private rakhein; public key buyer ko alag se dein.
+- `bash run.sh --auto --soak 15 --lock-check --gpu` (GPU ke liye glmark2 chahiye)
+- `python3 Audit/extras.py --fake-check /dev/sdX` (f3 chahiye)
+- Har report me `passport.json`, `Passport_QR.png`; `Reports/dashboard.html`

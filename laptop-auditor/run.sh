@@ -21,6 +21,12 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --auto | -a) AUTO=1 ;;
     --ram-deep) EXTRA+=(--ram-deep) ;;
+    --gpu) EXTRA+=(--gpu) ;;
+    --lock-check) EXTRA+=(--lock-check) ;;
+    --soak)
+      EXTRA+=(--soak "${2:-10}")
+      shift
+      ;;
     --compare)
       EXTRA+=(--compare "$(realpath "${2:-}")")
       shift
