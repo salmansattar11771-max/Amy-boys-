@@ -12,6 +12,7 @@ import batch2  # noqa: E402
 import firmware  # noqa: E402
 import winforensics  # noqa: E402
 import deep  # noqa: E402
+import toolbox  # noqa: E402
 import reinstall  # noqa: E402
 
 
@@ -144,6 +145,10 @@ def main(argv=None):
     ap.add_argument("--adb", action="store_true")
     ap.add_argument("--sync-url")
     ap.add_argument("--vram", action="store_true", help="5 minute GPU memory test")
+    ap.add_argument("--deep-tools", action="store_true")
+    ap.add_argument("--bench", action="store_true")
+    ap.add_argument("--bios-dump", metavar="FILE")
+    ap.add_argument("--unsafe-firmware-audit", action="store_true", help="chipsec; can hang the machine")
     ap.add_argument("--finalize", action="store_true", help="sign report + PDF")
     ap.add_argument("--erase", metavar="/dev/sdX")
     ap.add_argument("--fake-check", metavar="/dev/sdX")
@@ -187,6 +192,14 @@ def main(argv=None):
     rows += deep.psu_rows(pro.cmd(["sensors"])[1], rep.get("meta", {}).get("mode"))
     if a.vram:
         rows.append(deep.vram_test())
+    if a.deep_tools:
+        rows += toolbox.deep_tools(a.folder)
+    if a.bench:
+        rows.append(toolbox.bench(a.folder))
+    if a.bios_dump:
+        rows += toolbox.bios_inspect(a.folder, a.bios_dump)
+    if a.unsafe_firmware_audit:
+        rows.append(toolbox.chipsec(a.folder))
     if a.ram_deep:
         rows.append(ram_deep())
     if a.soak:

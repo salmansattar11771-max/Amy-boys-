@@ -94,3 +94,10 @@ Apni `Jameel Noori Nastaleeq.ttf` (aur `...Kasheeda.ttf`) `Audit/fonts/` me rakh
 - Desktop par PSU voltage (agar board sensor de)
 - `python3 Audit/deep.py Reports/<folder> --ask` (AI se sawal; model chahiye)
 - `python3 ventoy_isos.py` (rescue ISO checklist)
+
+## Optional tools
+- `bash get_tools.sh` (ek dafa internet): tools + offline database
+- `bash run.sh --auto --deep-tools [--bench] [--bios-dump dump.bin] [--unsafe-firmware-audit]`
+- `python3 Audit/fakecheck.py /run/media/ubuntu/USB2` (sirf free space)
+- `bash iso_tools/download_isos.sh /run/media/ubuntu/Ventoy`
+- Agli boot par tools wapis: `bash get_tools.sh --offline` (asli live boot par abhi test nahi hua)

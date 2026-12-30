@@ -8,3 +8,4 @@ out/
 *.zip
 Audit/keys/
 Audit/tools/
+Audit/db/

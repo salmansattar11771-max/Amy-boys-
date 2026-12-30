@@ -24,6 +24,11 @@ while [ "$#" -gt 0 ]; do
     --ram-deep) EXTRA+=(--ram-deep) ;;
     --gpu) EXTRA+=(--gpu) ;;
     --vram) EXTRA+=(--vram) ;;
+    --deep-tools | --bench | --unsafe-firmware-audit) EXTRA+=("$1") ;;
+    --bios-dump)
+      EXTRA+=("$1" "$(realpath "${2:-}")")
+      shift
+      ;;
     --urdu | --vkmark | --gpu-burn | --adb) EXTRA+=("$1") ;;
     --computrace | --sync-url)
       EXTRA+=("$1" "${2:-}")
