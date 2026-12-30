@@ -7,6 +7,7 @@ sys.path.insert(0, HERE)
 import audit  # noqa: E402
 import pro  # noqa: E402
 import more  # noqa: E402
+import batch1  # noqa: E402
 
 
 def cmd(args, timeout=60):
@@ -123,6 +124,7 @@ def main(argv=None):
     ap.add_argument("--gpu", action="store_true")
     ap.add_argument("--lock-check", action="store_true")
     ap.add_argument("--net-peer")
+    ap.add_argument("--finalize", action="store_true", help="sign report + PDF")
     ap.add_argument("--erase", metavar="/dev/sdX")
     ap.add_argument("--fake-check", metavar="/dev/sdX")
     ap.add_argument("--compare", help="old Raw_Data.json")
@@ -138,6 +140,9 @@ def main(argv=None):
         return pro.fake_check(a.fake_check)
     if not a.folder:
         ap.error("report folder dein")
+    if a.finalize:
+        print("Signature: %s" % ("lag gayi" if sign(a.folder, os.path.join(HERE, "keys")) else "nahi lag saki"))
+        return 0
     rows = nic_checks() + [firmware_check()]
     rows += more.ports() + more.security()
     if a.net_peer:
@@ -156,19 +161,22 @@ def main(argv=None):
                 rows += compare(json.load(o), json.load(n))
         except (OSError, ValueError):
             rows.append(("Purani report se muqabla", "na", "file parhi nahi ja saki"))
-    try:
-        with open(os.path.join(a.folder, "report.json"), encoding="utf-8") as fh:
-            rows += more.fraud(rows, json.load(fh))
-    except (OSError, ValueError):
-        pass
     text = "# Izafi checks (score me shamil nahi)\n\n" + "".join("- [%s] %s: %s\n" % (s.upper(), n, d) for n, s, d in rows)
     with open(os.path.join(a.folder, "Extras.md"), "w", encoding="utf-8") as fh:
         fh.write(text)
     print(text)
     if os.path.exists(os.path.join(a.folder, "report.json")):
-        pro.passport(a.folder)
+        if a.compare:
+            try:
+                with open(a.compare, encoding="utf-8") as o, open(os.path.join(a.folder, "Raw_Data.json"), encoding="utf-8") as n:
+                    swapped = batch1.diff_hardware(json.load(o), json.load(n))
+                if swapped:
+                    rows.append(("Purza swap", "warn", ", ".join(swapped)))
+            except (OSError, ValueError):
+                pass
+        x = batch1.apply(a.folder, rows, os.path.join(HERE, "keys"))
+        print("Risk %s: %s" % (x["risk"], x["advice"]))
         pro.dashboard(os.path.dirname(os.path.abspath(a.folder)))
-    print("Signature: %s" % ("lag gayi" if sign(a.folder, os.path.join(HERE, "keys")) else "nahi lag saki"))
     return 0
 
 

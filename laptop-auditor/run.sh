@@ -299,11 +299,12 @@ python3 "$AUDIT/audit.py" --out "$REPORTS" --manual "$WORK/manual.json" --mode "
   warn "audit.py me masla aaya"
   exit 1
 }
+python3 "$AUDIT/extras.py" "$REPORTS" "${EXTRA[@]}" || warn "izafi checks nahi chale"
 python3 "$AUDIT/report_maker.py" --report "$REPORTS/report.json" --out "$REPORTS" --photos "$REPORTS" || {
   warn "PDF nahi ban saka (fonts: sudo apt install fonts-noto-core)"
   exit 1
 }
-python3 "$AUDIT/extras.py" "$REPORTS" "${EXTRA[@]}" || warn "izafi checks nahi chale"
+python3 "$AUDIT/extras.py" "$REPORTS" --finalize || warn "signature nahi lagi"
 
 say "TAYYAR! Is machine ki report: $REPORTS"
 echo "Tamam machines ka khulasa: $REPORTS_ROOT/history.csv"

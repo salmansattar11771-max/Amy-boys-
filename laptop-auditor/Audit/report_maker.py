@@ -124,6 +124,7 @@ def make_pdf(d, out_dir, photos_dir=None):
         pdf.set_x(pdf.l_margin)
         pdf.multi_cell(W, 9, text, align="R", fill=True, new_x="LMARGIN", new_y="NEXT")
         pdf.set_text_color(0, 0, 0)
+        pdf.set_fill_color(255, 255, 255)
         pdf.ln(1)
 
     # ---------- page 1 ----------
@@ -194,6 +195,33 @@ def make_pdf(d, out_dir, photos_dir=None):
         for t in d["ai_text"].splitlines():
             if t.strip():
                 line(t.replace("**", "").replace("#", "").strip(), 10, "", "R", 6)
+
+    x = d.get("extras")
+    if x:
+        hw = x["hardware"]
+        heading("Izafi checks, fraud risk aur khareed mashwara")
+        line("Fraud risk: %s" % x["risk"], 13, "B", "L", 8)
+        line(x["advice"], 14, "B", "L", 9)
+        for t in x["reasons"]:
+            line("- " + t, 10, "", "L", 6)
+        line(x["manual"], 10, "", "L", 6)
+        if x.get("ai"):
+            line("AI tashreeh:\n" + x["ai"], 10, "", "L", 6)
+        for name, status, detail in x["rows"]:
+            line("[%s] %s: %s" % (status.upper(), name, detail), 9, "", "L", 5)
+        b, r, s = hw["battery"], hw["ram"], hw["storage"]
+        if d["meta"].get("mode") != "desktop":
+            line("Battery: design %s Wh, full %s Wh, SoH %s%%, cycles %s" % (b["design_wh"], b["full_wh"], b["soh_pct"], b["cycles"]), 9, "", "L", 5)
+        line("RAM slots: %s / %s" % (r["used"], r["total"] or "?"), 9, "", "L", 5)
+        for st in r["sticks"]:
+            line("  %s MB, %s, serial %s" % (st["size_mb"], st["speed"], st["serial"]), 9, "", "L", 5)
+        line("Storage: %s, serial %s, hours %s" % (s["model"], s["serial"], s["hours"]), 9, "", "L", 5)
+        qr_file = os.path.join(out_dir, "Passport_QR.png")
+        if x.get("signed_qr") and os.path.exists(qr_file):
+            line("Signed passport QR (Ed25519, key %s)" % x["fingerprint"], 10, "B", "L", 7)
+            if pdf.get_y() > pdf.h - 90:
+                pdf.add_page()
+            pdf.image(qr_file, x=pdf.l_margin, y=pdf.get_y() + 2, w=65)
 
     # ---------- photos ----------
     photos_dir = photos_dir or out_dir

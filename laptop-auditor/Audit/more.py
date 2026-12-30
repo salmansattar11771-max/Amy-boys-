@@ -44,23 +44,6 @@ def security():
     return rows
 
 
-def fraud(rows, report):
-    """rows = extra findings, report = main report.json."""
-    score = report.get("score")
-    bad = [n for n, s, _ in rows if s == "bad"]
-    warn = [n for n, s, _ in rows if s == "warn"]
-    verdict = str(report.get("verdict", "")).upper()
-    if bad or "HARGIZ" in verdict or "REJECT" in verdict or "DONT" in verdict or (score is not None and score < 50):
-        risk, advice = "High", "AVOID (Risky / Masla Hai)"
-    elif warn or score is None or score < 80:
-        risk, advice = "Medium", "NEGOTIATE (Price Kam Karwayein)"
-    else:
-        risk, advice = "Low", "BUY (Theek Hai)"
-    why = (bad + warn)[:3] or ["score %s" % score]
-    return [("Fraud risk", {"High": "bad", "Medium": "warn", "Low": "ok"}[risk], risk),
-            ("Khareed mashwara", "ok" if risk == "Low" else "warn", advice + " | wajah: " + ", ".join(why))]
-
-
 def erase_plan(info):
     """Returns the command for one lsblk device, or None if it must not be touched."""
     if pro.disk_blocked(info) or not info.get("serial"):
