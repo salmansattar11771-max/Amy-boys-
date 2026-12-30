@@ -11,6 +11,7 @@ import batch1  # noqa: E402
 import batch2  # noqa: E402
 import firmware  # noqa: E402
 import winforensics  # noqa: E402
+import deep  # noqa: E402
 import reinstall  # noqa: E402
 
 
@@ -142,6 +143,7 @@ def main(argv=None):
     ap.add_argument("--computrace", choices=["disabled-permanent", "disabled", "enabled"])
     ap.add_argument("--adb", action="store_true")
     ap.add_argument("--sync-url")
+    ap.add_argument("--vram", action="store_true", help="5 minute GPU memory test")
     ap.add_argument("--finalize", action="store_true", help="sign report + PDF")
     ap.add_argument("--erase", metavar="/dev/sdX")
     ap.add_argument("--fake-check", metavar="/dev/sdX")
@@ -182,6 +184,9 @@ def main(argv=None):
         rows.append(batch2.gpu_burn())
     if a.adb:
         rows.append(batch2.adb_row())
+    rows += deep.psu_rows(pro.cmd(["sensors"])[1], rep.get("meta", {}).get("mode"))
+    if a.vram:
+        rows.append(deep.vram_test())
     if a.ram_deep:
         rows.append(ram_deep())
     if a.soak:
@@ -241,6 +246,9 @@ def main(argv=None):
         passport["windows_history"] = history
         with open(os.path.join(a.folder, "passport.json"), "w", encoding="utf-8") as fh:
             json.dump(passport, fh, ensure_ascii=False, indent=1)
+        data["extras"]["investigator"] = deep.investigate(data)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
         batch2.fleet(os.path.dirname(os.path.abspath(a.folder)))
         if a.sync_url:
             print("Sync: %s" % batch2.sync(a.sync_url, os.path.join(a.folder, "passport.json")))

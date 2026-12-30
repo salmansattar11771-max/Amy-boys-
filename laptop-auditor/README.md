@@ -88,3 +88,9 @@ Har audit purane Windows ka System event log aur SYSTEM registry read-only parht
 
 ## Urdu font
 Apni `Jameel Noori Nastaleeq.ttf` (aur `...Kasheeda.ttf`) `Audit/fonts/` me rakhein. Yeh font repo me shamil nahi (proprietary). Na ho to Noto Nastaliq Urdu use hota hai.
+
+## Deep layer
+- `bash run.sh --auto --urdu --vram` (5 minute VRAM test, Laptop + Desktop)
+- Desktop par PSU voltage (agar board sensor de)
+- `python3 Audit/deep.py Reports/<folder> --ask` (AI se sawal; model chahiye)
+- `python3 ventoy_isos.py` (rescue ISO checklist)

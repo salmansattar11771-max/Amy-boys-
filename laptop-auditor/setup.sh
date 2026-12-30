@@ -272,6 +272,7 @@ for round in 1 2 3 4 5; do
   step_apt
   step_pip
   step_sensors
+  python3 "$AUDIT/deep.py" --fetch || warn "VRAM tool nahi utra"
   step_ollama
   [ "$NO_MODELS" -eq 1 ] || step_models
   verify_all

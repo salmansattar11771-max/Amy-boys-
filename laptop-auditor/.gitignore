@@ -7,3 +7,4 @@ out/
 .pytest_cache/
 *.zip
 Audit/keys/
+Audit/tools/
