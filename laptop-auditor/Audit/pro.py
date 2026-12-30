@@ -36,6 +36,9 @@ def soak_grade(code, peak):
     return "warn" if peak >= 95 else "ok"
 
 
+SAMPLES = []
+
+
 def soak(minutes):
     if not shutil.which("stress-ng"):
         return ("Soak test", "na", "stress-ng nahi mila")
@@ -44,6 +47,8 @@ def soak(minutes):
     peak, end = 0, time.time() + minutes * 60 + 120
     while proc.poll() is None and time.time() < end:
         peak = max(peak, max_temp())
+        import batch2
+        SAMPLES.append((int(time.time() - (end - minutes * 60 - 120)), max_temp(), round(batch2.cur_ghz(), 2)))
         time.sleep(5)
     if proc.poll() is None:
         proc.kill()

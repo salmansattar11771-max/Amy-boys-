@@ -8,6 +8,7 @@ import audit  # noqa: E402
 import pro  # noqa: E402
 import more  # noqa: E402
 import batch1  # noqa: E402
+import batch2  # noqa: E402
 
 
 def cmd(args, timeout=60):
@@ -124,6 +125,12 @@ def main(argv=None):
     ap.add_argument("--gpu", action="store_true")
     ap.add_argument("--lock-check", action="store_true")
     ap.add_argument("--net-peer")
+    ap.add_argument("--urdu", action="store_true")
+    ap.add_argument("--vkmark", action="store_true")
+    ap.add_argument("--gpu-burn", action="store_true")
+    ap.add_argument("--computrace", choices=["disabled-permanent", "disabled", "enabled"])
+    ap.add_argument("--adb", action="store_true")
+    ap.add_argument("--sync-url")
     ap.add_argument("--finalize", action="store_true", help="sign report + PDF")
     ap.add_argument("--erase", metavar="/dev/sdX")
     ap.add_argument("--fake-check", metavar="/dev/sdX")
@@ -147,10 +154,24 @@ def main(argv=None):
     rows += more.ports() + more.security()
     if a.net_peer:
         rows.append(more.iperf(a.net_peer))
+    rep = {}
+    if os.path.exists(os.path.join(a.folder, "report.json")):
+        with open(os.path.join(a.folder, "report.json"), encoding="utf-8") as fh:
+            rep = json.load(fh)
+    rows += [batch2.audio_row(rep.get("findings", []), rep.get("meta", {}).get("mode")), batch2.loopback_row(),
+             batch2.password_row(batch2.bios_passwords()), batch2.mdm_row() if a.lock_check else ("Company MDM", "na", "--lock-check nahi chalaya"),
+             batch2.computrace_row(pro.cmd(pro.sudo(["dmidecode", "-t", "11"]))[1], a.computrace)]
+    if a.vkmark:
+        rows.append(batch2.vkmark_result(*pro.cmd(["vkmark"], 900)))
+    if a.gpu_burn:
+        rows.append(batch2.gpu_burn())
+    if a.adb:
+        rows.append(batch2.adb_row())
     if a.ram_deep:
         rows.append(ram_deep())
     if a.soak:
         rows.append(pro.soak(max(1, min(a.soak, 60))))
+        batch2.save_soak(pro.SAMPLES, a.folder)
     if a.gpu:
         rows.append(pro.gpu())
     if a.lock_check:
@@ -174,7 +195,31 @@ def main(argv=None):
                     rows.append(("Purza swap", "warn", ", ".join(swapped)))
             except (OSError, ValueError):
                 pass
+        now = batch2.disks()
+        if a.compare:
+            try:
+                with open(os.path.join(os.path.dirname(a.compare), "report.json"), encoding="utf-8") as fh:
+                    before = json.load(fh)["extras"]["disks"]
+                changes = batch2.disk_changes(before, now)
+                if changes:
+                    rows.append(("Storage badlao", "warn", ", ".join(changes)))
+            except (OSError, ValueError, KeyError):
+                pass
         x = batch1.apply(a.folder, rows, os.path.join(HERE, "keys"))
+        path = os.path.join(a.folder, "report.json")
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        data["extras"].update(disks=now, urdu=batch2.ADVICE_UR[x["risk"]] if a.urdu else None)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+        with open(os.path.join(a.folder, "passport.json"), encoding="utf-8") as fh:
+            passport = json.load(fh)
+        passport["hardware"]["disks"] = now
+        with open(os.path.join(a.folder, "passport.json"), "w", encoding="utf-8") as fh:
+            json.dump(passport, fh, ensure_ascii=False, indent=1)
+        batch2.fleet(os.path.dirname(os.path.abspath(a.folder)))
+        if a.sync_url:
+            print("Sync: %s" % batch2.sync(a.sync_url, os.path.join(a.folder, "passport.json")))
         print("Risk %s: %s" % (x["risk"], x["advice"]))
         pro.dashboard(os.path.dirname(os.path.abspath(a.folder)))
     return 0

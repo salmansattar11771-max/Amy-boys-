@@ -22,6 +22,11 @@ while [ "$#" -gt 0 ]; do
     --auto | -a) AUTO=1 ;;
     --ram-deep) EXTRA+=(--ram-deep) ;;
     --gpu) EXTRA+=(--gpu) ;;
+    --urdu | --vkmark | --gpu-burn | --adb) EXTRA+=("$1") ;;
+    --computrace | --sync-url)
+      EXTRA+=("$1" "${2:-}")
+      shift
+      ;;
     --net-peer)
       EXTRA+=(--net-peer "${2:-}")
       shift

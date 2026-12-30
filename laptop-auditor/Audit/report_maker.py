@@ -202,6 +202,8 @@ def make_pdf(d, out_dir, photos_dir=None):
         heading("Izafi checks, fraud risk aur khareed mashwara")
         line("Fraud risk: %s" % x["risk"], 13, "B", "L", 8)
         line(x["advice"], 14, "B", "L", 9)
+        if x.get("urdu"):
+            line(x["urdu"], 16, "B", "R", 10)
         for t in x["reasons"]:
             line("- " + t, 10, "", "L", 6)
         line(x["manual"], 10, "", "L", 6)
@@ -216,8 +218,18 @@ def make_pdf(d, out_dir, photos_dir=None):
         for st in r["sticks"]:
             line("  %s MB, %s, serial %s" % (st["size_mb"], st["speed"], st["serial"]), 9, "", "L", 5)
         line("Storage: %s, serial %s, hours %s" % (s["model"], s["serial"], s["hours"]), 9, "", "L", 5)
+        for d_ in x.get("disks") or []:
+            line("Drive %s: %s, %s, %s, serial %s" % (d_["name"], d_["model"], d_["size"], d_["tran"], d_["serial"]), 9, "", "L", 5)
+        soak_png = os.path.join(out_dir, "soak.png")
+        if os.path.exists(soak_png):
+            if pdf.get_y() > pdf.h - 90:
+                pdf.add_page()
+            pdf.image(soak_png, x=pdf.l_margin, y=pdf.get_y() + 2, w=W)
+            pdf.set_y(pdf.get_y() + W * 0.4 + 4)
         qr_file = os.path.join(out_dir, "Passport_QR.png")
         if x.get("signed_qr") and os.path.exists(qr_file):
+            if pdf.get_y() > pdf.h - 100:
+                pdf.add_page()
             line("Signed passport QR (Ed25519, key %s)" % x["fingerprint"], 10, "B", "L", 7)
             if pdf.get_y() > pdf.h - 90:
                 pdf.add_page()

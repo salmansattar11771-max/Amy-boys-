@@ -2,6 +2,7 @@
 """Port errors, security locks, fraud risk, buying advice and guarded drive erase."""
 import json, os, re, shutil, subprocess, time
 
+import batch2
 import pro
 
 
@@ -40,7 +41,6 @@ def security():
     locked = "BitLocker" in text
     rows.append(("BitLocker", "warn" if locked else ("ok" if code == 0 else "na"),
                  "encrypted partition: recovery key lein" if locked else "encrypted partition nahi dikhi"))
-    rows.append(("BIOS password / Computrace", "na", "BIOS me ja kar Security menu khud check karein"))
     return rows
 
 
@@ -56,7 +56,7 @@ def erase_plan(info):
     return ["nwipe", "--autonuke", "--nogui", "--method=zero", "--verify=last", path]
 
 
-def erase(dev, folder="."):
+def erase(dev, folder=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Reports")):
     code, text = pro.cmd(["lsblk", "-J", "-o", "PATH,TYPE,SERIAL,MODEL,SIZE,LABEL,MOUNTPOINT,ROTA", dev])
     if code != 0:
         print("Device nahi mila")
@@ -70,11 +70,14 @@ def erase(dev, folder="."):
     if input("Serial likhein: ").strip() != info["serial"] or input("Likhein ERASE: ").strip() != "ERASE":
         print("Cancel")
         return 1
+    os.makedirs(folder, exist_ok=True)
     start = time.strftime("%F %T")
     result = subprocess.call(pro.sudo(plan))
     cert = {"model": info.get("model"), "serial": info["serial"], "size": info.get("size"), "method": " ".join(plan),
             "start": start, "end": time.strftime("%F %T"), "exit_code": result,
-            "note": "Tool exit code only; not independently verified. Not a certified sanitization."}
-    with open(os.path.join(folder, "Erase_%s.json" % re.sub(r"\W", "_", info["serial"])), "w") as fh:
-        json.dump(cert, fh, indent=1)
+            "note": "Sampled read-back only, not a full verification."}
+    verified = result == 0 and batch2.readback(info["path"]) if os.geteuid() == 0 else None
+    cert.update(readback_sample_zero=verified, hpa_dco=batch2.parse_hpa(
+        pro.cmd(pro.sudo(["hdparm", "-N", info["path"]]))[1], pro.cmd(pro.sudo(["hdparm", "--dco-identify", info["path"]]))[1]))
+    batch2.certificate(cert, folder)
     return result
