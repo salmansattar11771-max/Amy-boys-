@@ -57,6 +57,9 @@ def erase_plan(info):
 
 
 def erase(dev, folder=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Reports")):
+    if os.geteuid() != 0:
+        print("Pehle sudo lagayein: sudo python3 Audit/extras.py --erase /dev/sdX")
+        return 1
     code, text = pro.cmd(["lsblk", "-J", "-o", "PATH,TYPE,SERIAL,MODEL,SIZE,LABEL,MOUNTPOINT,ROTA", dev])
     if code != 0:
         print("Device nahi mila")
@@ -76,7 +79,7 @@ def erase(dev, folder=os.path.join(os.path.dirname(os.path.dirname(os.path.abspa
     cert = {"model": info.get("model"), "serial": info["serial"], "size": info.get("size"), "method": " ".join(plan),
             "start": start, "end": time.strftime("%F %T"), "exit_code": result,
             "note": "Sampled read-back only, not a full verification."}
-    verified = result == 0 and batch2.readback(info["path"]) if os.geteuid() == 0 else None
+    verified = result == 0 and batch2.readback(info["path"])
     cert.update(readback_sample_zero=verified, hpa_dco=batch2.parse_hpa(
         pro.cmd(pro.sudo(["hdparm", "-N", info["path"]]))[1], pro.cmd(pro.sudo(["hdparm", "--dco-identify", info["path"]]))[1]))
     batch2.certificate(cert, folder)

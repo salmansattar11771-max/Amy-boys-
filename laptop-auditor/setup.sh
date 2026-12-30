@@ -58,7 +58,7 @@ APT_PKGS=(dmidecode smartmontools nvme-cli stress-ng lm-sensors python3 python3-
   ethtool iperf3 f3 glmark2 vkmark nwipe upower xinput libinput-tools pciutils usbutils net-tools qrencode alsa-utils pulseaudio-utils ffmpeg memtester
   mesa-utils x11-xserver-utils rfkill binutils ntfs-3g mokutil fonts-noto-core fonts-dejavu-core curl zstd
   tesseract-ocr tesseract-ocr-eng)
-PY_WHEELS=(fpdf2 uharfbuzz qrcode defusedxml fonttools)       # Pillow comes from apt (python3-pil)
+PY_WHEELS=(fpdf2 uharfbuzz qrcode defusedxml fonttools python-evtx python-registry hexdump enum-compat unicodecsv)       # Pillow comes from apt (python3-pil)
 # Long timeouts and many retries: a slow or dropping connection must not make a part "fail"
 APT_OPTS=(-o Acquire::Retries=10 -o Acquire::http::Timeout=300 -o Acquire::https::Timeout=300)
 PIP_OPTS=(--break-system-packages --retries 15 --timeout 300)
@@ -69,7 +69,7 @@ export OLLAMA_MODELS="$CACHE/ollama_models"
 
 have() { local c; for c in "$@"; do command -v "$c" >/dev/null 2>&1 || return 1; done; }
 apt_missing() { local p; for p in "${APT_PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || return 0; done; return 1; }
-py_ok() { python3 -c "import fpdf, uharfbuzz, qrcode, PIL, tkinter" >/dev/null 2>&1; }
+py_ok() { python3 -c "import fpdf, uharfbuzz, qrcode, PIL, tkinter, Evtx, Registry" >/dev/null 2>&1; }
 ollama_complete() { [ -x "$OLLAMA_DIR/bin/ollama" ] && [ -d "$OLLAMA_DIR/lib/ollama" ]; }
 server_up() { curl -fs http://127.0.0.1:11434/api/tags >/dev/null 2>&1; }
 model_present() { ollama list 2>/dev/null | grep -q "^$1"; }

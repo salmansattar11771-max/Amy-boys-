@@ -13,6 +13,7 @@
 # =============================================================================
 set -u
 
+# --soak N : N MINUTES ka CPU+RAM test (seconds nahi). --lock-check : Autopilot/MDM.
 # --auto : no questions at all. Only what the software can read by itself (serials, SSD, battery,
 # CPU, RAM, heat, BIOS, display, charger ...). Physical checks and claims are left out of the score.
 AUTO=0
@@ -89,7 +90,7 @@ need_setup() {
   for t in python3 dmidecode smartctl ffmpeg tesseract qrencode; do
     command -v "$t" >/dev/null 2>&1 || return 0
   done
-  python3 -c "import fpdf, uharfbuzz, qrcode, PIL" >/dev/null 2>&1 || return 0
+  python3 -c "import fpdf, uharfbuzz, qrcode, PIL, Evtx, Registry" >/dev/null 2>&1 || return 0
   return 1
 }
 if need_setup; then

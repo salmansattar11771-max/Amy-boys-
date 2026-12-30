@@ -75,3 +75,13 @@ The text model is picked at run time from the RAM of the machine under test (10 
 - `bash run.sh --auto --net-peer <ip>` (doosre PC par `iperf3 -s`)
 - Izafi flags: `--urdu --vkmark --gpu-burn --computrace enabled|disabled|disabled-permanent --adb --sync-url URL`
 - `Reports/fleet_dashboard.html`; `bash ventoy_pcmemtest_helper.sh file.iso <USB>`
+
+## Windows Black Box
+Har audit purane Windows ka System event log aur SYSTEM registry read-only parhta hai (hardware errors, blue screen, disk errors, domain join). User files nahi khulti.
+
+## Zaroori wazahat
+- `--soak 10` = 10 **minutes** (1-60).
+- RAM test ISO: `python3 ventoy_memtest.py memtest.iso <USB folder>`
+- `--erase` ke liye sudo lazmi.
+- Naye packages (andazan download, Ubuntu 24.04 par napa; asal size farq ho sakta hai): glmark2 6 MB, vkmark 4 MB, stress-ng 3 MB, ethtool/iperf3/f3/nwipe 1 MB se kam kul; python-evtx/registry 1 MB se kam. AI models alag (kai GB).
+- USB update wali `tar` command sirf repo ki files likhti hai: `Audit/cache/`, `Audit/keys/`, `Reports/` mehfooz rehte hain.

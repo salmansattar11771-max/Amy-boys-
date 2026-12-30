@@ -3,3 +3,5 @@ uharfbuzz
 qrcode
 pillow
 pytest
+python-evtx
+python-registry

@@ -9,6 +9,8 @@ import pro  # noqa: E402
 import more  # noqa: E402
 import batch1  # noqa: E402
 import batch2  # noqa: E402
+import firmware  # noqa: E402
+import winforensics  # noqa: E402
 
 
 def cmd(args, timeout=60):
@@ -118,10 +120,10 @@ def verify(path, pub):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Extra checks / verify a signed report")
+    ap = argparse.ArgumentParser(description="Extra checks. --soak is in MINUTES (1-60).")
     ap.add_argument("folder", nargs="?", help="report folder")
     ap.add_argument("--ram-deep", action="store_true")
-    ap.add_argument("--soak", type=int, metavar="MINUTES")
+    ap.add_argument("--soak", type=int, metavar="MINUTES", help="CPU+RAM soak length in minutes")
     ap.add_argument("--gpu", action="store_true")
     ap.add_argument("--lock-check", action="store_true")
     ap.add_argument("--net-peer")
@@ -160,7 +162,10 @@ def main(argv=None):
             rep = json.load(fh)
     rows += [batch2.audio_row(rep.get("findings", []), rep.get("meta", {}).get("mode")), batch2.loopback_row(),
              batch2.password_row(batch2.bios_passwords()), batch2.mdm_row() if a.lock_check else ("Company MDM", "na", "--lock-check nahi chalaya"),
-             batch2.computrace_row(pro.cmd(pro.sudo(["dmidecode", "-t", "11"]))[1], a.computrace)]
+             batch2.computrace_row(pro.cmd(pro.sudo(["dmidecode", "-t", "11"]))[1], a.computrace or firmware.computrace_auto()),
+             firmware.slot_row(pro.cmd(pro.sudo(["dmidecode", "-t", "slot"]))[1])]
+    win_rows, history = winforensics.scan()
+    rows += win_rows
     if a.vkmark:
         rows.append(batch2.vkmark_result(*pro.cmd(["vkmark"], 900)))
     if a.gpu_burn:
@@ -199,6 +204,14 @@ def main(argv=None):
         if a.compare:
             try:
                 with open(os.path.join(os.path.dirname(a.compare), "report.json"), encoding="utf-8") as fh:
+                    grew = winforensics.worse(json.load(fh)["extras"]["windows_history"], history)
+                if grew:
+                    rows.append(("Naye Windows errors", "warn", ", ".join(grew)))
+            except (OSError, ValueError, KeyError):
+                pass
+        if a.compare:
+            try:
+                with open(os.path.join(os.path.dirname(a.compare), "report.json"), encoding="utf-8") as fh:
                     before = json.load(fh)["extras"]["disks"]
                 changes = batch2.disk_changes(before, now)
                 if changes:
@@ -209,12 +222,13 @@ def main(argv=None):
         path = os.path.join(a.folder, "report.json")
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
-        data["extras"].update(disks=now, urdu=batch2.ADVICE_UR[x["risk"]] if a.urdu else None)
+        data["extras"].update(windows_history=history, disks=now, urdu=batch2.ADVICE_UR[x["risk"]] if a.urdu else None)
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
         with open(os.path.join(a.folder, "passport.json"), encoding="utf-8") as fh:
             passport = json.load(fh)
         passport["hardware"]["disks"] = now
+        passport["windows_history"] = history
         with open(os.path.join(a.folder, "passport.json"), "w", encoding="utf-8") as fh:
             json.dump(passport, fh, ensure_ascii=False, indent=1)
         batch2.fleet(os.path.dirname(os.path.abspath(a.folder)))

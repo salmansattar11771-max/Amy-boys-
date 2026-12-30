@@ -177,7 +177,7 @@ def computrace_row(oem_strings, answer=None):
     """answer = what the person saw in BIOS: disabled-permanent | disabled | enabled."""
     if answer:
         status = {"disabled-permanent": "ok", "disabled": "warn", "enabled": "bad"}[answer]
-        return ("Computrace/Absolute", status, "BIOS me dekha: " + answer)
+        return ("Computrace/Absolute", status, "BIOS halat: " + answer)
     hint = re.search(r"computrace|absolute", oem_strings, re.I)
     return ("Computrace/Absolute", "warn" if hint else "na",
             "BIOS > Security me dekhein (Permanently Disabled / Disabled / Enabled), phir --computrace se batayein")
