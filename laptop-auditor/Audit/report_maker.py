@@ -91,10 +91,14 @@ class UrduPDF(FPDF):
 
 
 def make_pdf(d, out_dir, photos_dir=None):
-    font = first_existing(URDU_FONTS)
+    import card
+    import fonts
+    nasta = fonts.pick()
+    font = nasta[0] if nasta else first_existing(URDU_FONTS)
     if not font:
         raise RuntimeError("Urdu font نہیں ملا: 'sudo apt install fonts-noto-core' چلائیں")
-    bold = first_existing(URDU_FONTS_BOLD) or font
+    bold = nasta[1] if nasta else (first_existing(URDU_FONTS_BOLD) or font)
+    tall = 1.45 if nasta else 1.0          # Nastaliq needs much more line height
     pdf = UrduPDF(format="A4")
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.add_font("Urdu", "", font)
@@ -110,10 +114,12 @@ def make_pdf(d, out_dir, photos_dir=None):
     W = pdf.w - pdf.l_margin - pdf.r_margin
 
     def line(text, size=11, style="", align="R", h=7, color=(0, 0, 0)):
+        if nasta and size < 13:
+            size, h = 13, max(h, 7)
         pdf.set_font("Urdu", style, size)
         pdf.set_text_color(*color)
         pdf.set_x(pdf.l_margin)
-        pdf.multi_cell(W, h, text, align=align, new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(W, h * tall, text, align=align, new_x="LMARGIN", new_y="NEXT")
         pdf.set_text_color(0, 0, 0)
 
     def heading(text):
@@ -122,10 +128,13 @@ def make_pdf(d, out_dir, photos_dir=None):
         pdf.set_font("Urdu", "B", 13)
         pdf.set_text_color(255, 255, 255)
         pdf.set_x(pdf.l_margin)
-        pdf.multi_cell(W, 9, text, align="R", fill=True, new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(W, 9 * tall, text, align="R", fill=True, new_x="LMARGIN", new_y="NEXT")
         pdf.set_text_color(0, 0, 0)
         pdf.set_fill_color(255, 255, 255)
         pdf.ln(1)
+
+    if d.get("extras"):
+        card.draw(pdf, d, W, line)
 
     # ---------- page 1 ----------
     pdf.add_page()
@@ -144,9 +153,9 @@ def make_pdf(d, out_dir, photos_dir=None):
                          ("تاریخ", m["date"])):
         pdf.set_x(pdf.l_margin)
         pdf.set_font("Urdu", "", 13)
-        pdf.cell(W - 38, 9, str(value), align="R")
+        pdf.cell(W - 38, 9 * tall, str(value), align="R")
         pdf.set_font("Urdu", "B", 13)
-        pdf.cell(38, 9, label + ":", align="R", new_x="LMARGIN", new_y="NEXT")
+        pdf.cell(38, 9 * tall, label + ":", align="R", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
     score = "%s/100" % d["score"] if d["score"] is not None else "نامکمل"
     line("اسکور: %s   (ڈیٹا کوریج %s%%)" % (score, d["coverage"]), 15, "B", "R", 10)
@@ -162,10 +171,10 @@ def make_pdf(d, out_dir, photos_dir=None):
 
     # ---------- table ----------
     heading("جائزے کی تفصیل")
-    pdf.set_font("Urdu", "", 9)
+    pdf.set_font("Urdu", "B", 11)
     head = FontFace(emphasis="BOLD", color=(255, 255, 255), fill_color=(60, 60, 60))
     with pdf.table(col_widths=(16, 98, 22, 54), text_align=("CENTER", "RIGHT", "CENTER", "RIGHT"),
-                   line_height=5, headings_style=head, width=W) as table:
+                   line_height=6 * tall, headings_style=head, width=W) as table:
         row = table.row()
         for h in ("خطرہ", "تفصیل", "حیثیت", "پرزہ"):
             row.cell(h)
@@ -199,27 +208,29 @@ def make_pdf(d, out_dir, photos_dir=None):
     x = d.get("extras")
     if x:
         hw = x["hardware"]
-        heading("Izafi checks, fraud risk aur khareed mashwara")
-        line("Fraud risk: %s" % x["risk"], 13, "B", "L", 8)
+        heading("اضافی جانچ اور خریدنے کا مشورہ")
+        line("دھوکے کا خطرہ: %s" % {"Low": "کم", "Medium": "درمیانہ", "High": "زیادہ"}[x["risk"]], 15, "B", "R", 9)
         line(x["advice"], 14, "B", "L", 9)
         if x.get("urdu"):
             line(x["urdu"], 16, "B", "R", 10)
         for t in x["reasons"]:
-            line("- " + t, 10, "", "L", 6)
-        line(x["manual"], 10, "", "L", 6)
+            line("- " + t, 12, "B", "L", 7)
+        line(x["manual"], 12, "B", "L", 7)
         if x.get("ai"):
-            line("AI tashreeh:\n" + x["ai"], 10, "", "L", 6)
+            line("AI tashreeh:\n" + x["ai"], 12, "B", "L", 7)
         for name, status, detail in x["rows"]:
-            line("[%s] %s: %s" % (status.upper(), name, detail), 9, "", "L", 5)
+            line({"ok": "ٹھیک", "warn": "توجہ", "bad": "خرابی", "na": "معلوم نہیں"}[status], 14, "B", "R", 7)
+            line("%s: %s" % (name, detail), 11, "B", "L", 6)
+            pdf.ln(1)
         b, r, s = hw["battery"], hw["ram"], hw["storage"]
         if d["meta"].get("mode") != "desktop":
-            line("Battery: design %s Wh, full %s Wh, SoH %s%%, cycles %s" % (b["design_wh"], b["full_wh"], b["soh_pct"], b["cycles"]), 9, "", "L", 5)
-        line("RAM slots: %s / %s" % (r["used"], r["total"] or "?"), 9, "", "L", 5)
+            line("Battery: design %s Wh, full %s Wh, SoH %s%%, cycles %s" % (b["design_wh"], b["full_wh"], b["soh_pct"], b["cycles"]), 11, "B", "L", 6)
+        line("RAM slots: %s / %s" % (r["used"], r["total"] or "?"), 11, "B", "L", 6)
         for st in r["sticks"]:
-            line("  %s MB, %s, serial %s" % (st["size_mb"], st["speed"], st["serial"]), 9, "", "L", 5)
-        line("Storage: %s, serial %s, hours %s" % (s["model"], s["serial"], s["hours"]), 9, "", "L", 5)
+            line("RAM stick: %s MB, %s, serial %s" % (st["size_mb"], st["speed"], st["serial"]), 11, "B", "L", 6)
+        line("Storage: %s, serial %s, hours %s" % (s["model"], s["serial"], s["hours"]), 11, "B", "L", 6)
         for d_ in x.get("disks") or []:
-            line("Drive %s: %s, %s, %s, serial %s" % (d_["name"], d_["model"], d_["size"], d_["tran"], d_["serial"]), 9, "", "L", 5)
+            line("Drive %s: %s, %s, %s, serial %s" % (d_["name"], d_["model"], d_["size"], d_["tran"], d_["serial"]), 11, "B", "L", 6)
         soak_png = os.path.join(out_dir, "soak.png")
         if os.path.exists(soak_png):
             if pdf.get_y() > pdf.h - 90:

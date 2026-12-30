@@ -129,10 +129,12 @@ def scan():
                         results.append(fn(os.path.join(point, rel)))
                     except Exception:    # missing, unreadable or corrupt file
                         results.append(None)
-                return [row(results[0]), domain_row(results[1])], results[0]
+                import reinstall
+                rows = [row(results[0]), domain_row(results[1])]
+                return rows, results[0], reinstall.inspect(point)
             finally:
                 pro.cmd(pro.sudo(["umount", point]))
-    return [row(None), domain_row(None)], None
+    return [row(None), domain_row(None)], None, None
 
 
 def worse(old, new):

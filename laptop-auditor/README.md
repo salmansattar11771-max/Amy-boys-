@@ -85,3 +85,6 @@ Har audit purane Windows ka System event log aur SYSTEM registry read-only parht
 - `--erase` ke liye sudo lazmi.
 - Naye packages (andazan download, Ubuntu 24.04 par napa; asal size farq ho sakta hai): glmark2 6 MB, vkmark 4 MB, stress-ng 3 MB, ethtool/iperf3/f3/nwipe 1 MB se kam kul; python-evtx/registry 1 MB se kam. AI models alag (kai GB).
 - USB update wali `tar` command sirf repo ki files likhti hai: `Audit/cache/`, `Audit/keys/`, `Reports/` mehfooz rehte hain.
+
+## Urdu font
+Apni `Jameel Noori Nastaleeq.ttf` (aur `...Kasheeda.ttf`) `Audit/fonts/` me rakhein. Yeh font repo me shamil nahi (proprietary). Na ho to Noto Nastaliq Urdu use hota hai.

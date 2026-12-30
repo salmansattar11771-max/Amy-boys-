@@ -11,6 +11,7 @@ import batch1  # noqa: E402
 import batch2  # noqa: E402
 import firmware  # noqa: E402
 import winforensics  # noqa: E402
+import reinstall  # noqa: E402
 
 
 def cmd(args, timeout=60):
@@ -119,6 +120,14 @@ def verify(path, pub):
                 "-in", path, "-sigfile", path + ".sig"])[0] == 0
 
 
+def audit_raw(folder):
+    try:
+        with open(os.path.join(folder, "Raw_Data.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Extra checks. --soak is in MINUTES (1-60).")
     ap.add_argument("folder", nargs="?", help="report folder")
@@ -164,8 +173,9 @@ def main(argv=None):
              batch2.password_row(batch2.bios_passwords()), batch2.mdm_row() if a.lock_check else ("Company MDM", "na", "--lock-check nahi chalaya"),
              batch2.computrace_row(pro.cmd(pro.sudo(["dmidecode", "-t", "11"]))[1], a.computrace or firmware.computrace_auto()),
              firmware.slot_row(pro.cmd(pro.sudo(["dmidecode", "-t", "slot"]))[1])]
-    win_rows, history = winforensics.scan()
-    rows += win_rows
+    win_rows, history, install = winforensics.scan()
+    hours = batch1.hardware(audit_raw(a.folder))["storage"]["hours"]
+    rows += win_rows + [reinstall.row(install, hours)]
     if a.vkmark:
         rows.append(batch2.vkmark_result(*pro.cmd(["vkmark"], 900)))
     if a.gpu_burn:
