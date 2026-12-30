@@ -71,3 +71,5 @@ The text model is picked at run time from the RAM of the machine under test (10 
 - `bash run.sh --auto --soak 15 --lock-check --gpu` (GPU ke liye glmark2 chahiye)
 - `python3 Audit/extras.py --fake-check /dev/sdX` (f3 chahiye)
 - Har report me `passport.json`, `Passport_QR.png`; `Reports/dashboard.html`
+- Drive mitana (data hamesha ke liye khatam): `python3 Audit/extras.py --erase /dev/sdX`
+- `bash run.sh --auto --net-peer <ip>` (doosre PC par `iperf3 -s`)

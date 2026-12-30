@@ -6,6 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import audit  # noqa: E402
 import pro  # noqa: E402
+import more  # noqa: E402
 
 
 def cmd(args, timeout=60):
@@ -75,6 +76,7 @@ def fingerprint_parts(raw):
         "Machine serial": p["system"].get("Serial Number"),
         "BIOS version": p["bios"].get("Version"),
         "CPU": p["cpu"].get("model"),
+        "GPU/network hardware": sorted(x for x in raw.get("lspci", "").splitlines() if "VGA" in x or "Ethernet" in x or "Network" in x),
         "RAM": sorted("%s/%s" % (r.get("size_mb"), r.get("serial")) for r in p.get("ram") or []),
         "SSD": "%s/%s" % (ssd.get("model"), ssd.get("serial")),
         "Battery design Wh": bat.get("design_wh"),
@@ -120,6 +122,8 @@ def main(argv=None):
     ap.add_argument("--soak", type=int, metavar="MINUTES")
     ap.add_argument("--gpu", action="store_true")
     ap.add_argument("--lock-check", action="store_true")
+    ap.add_argument("--net-peer")
+    ap.add_argument("--erase", metavar="/dev/sdX")
     ap.add_argument("--fake-check", metavar="/dev/sdX")
     ap.add_argument("--compare", help="old Raw_Data.json")
     ap.add_argument("--verify", nargs=2, metavar=("FILE", "PUBLIC_KEY"))
@@ -128,11 +132,16 @@ def main(argv=None):
         ok = verify(*a.verify)
         print("ASLI (signature theek)" if ok else "SHAK: signature match nahi hui")
         return 0 if ok else 1
+    if a.erase:
+        return more.erase(a.erase)
     if a.fake_check:
         return pro.fake_check(a.fake_check)
     if not a.folder:
         ap.error("report folder dein")
     rows = nic_checks() + [firmware_check()]
+    rows += more.ports() + more.security()
+    if a.net_peer:
+        rows.append(more.iperf(a.net_peer))
     if a.ram_deep:
         rows.append(ram_deep())
     if a.soak:
@@ -147,6 +156,11 @@ def main(argv=None):
                 rows += compare(json.load(o), json.load(n))
         except (OSError, ValueError):
             rows.append(("Purani report se muqabla", "na", "file parhi nahi ja saki"))
+    try:
+        with open(os.path.join(a.folder, "report.json"), encoding="utf-8") as fh:
+            rows += more.fraud(rows, json.load(fh))
+    except (OSError, ValueError):
+        pass
     text = "# Izafi checks (score me shamil nahi)\n\n" + "".join("- [%s] %s: %s\n" % (s.upper(), n, d) for n, s, d in rows)
     with open(os.path.join(a.folder, "Extras.md"), "w", encoding="utf-8") as fh:
         fh.write(text)

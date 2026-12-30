@@ -22,6 +22,10 @@ while [ "$#" -gt 0 ]; do
     --auto | -a) AUTO=1 ;;
     --ram-deep) EXTRA+=(--ram-deep) ;;
     --gpu) EXTRA+=(--gpu) ;;
+    --net-peer)
+      EXTRA+=(--net-peer "${2:-}")
+      shift
+      ;;
     --lock-check) EXTRA+=(--lock-check) ;;
     --soak)
       EXTRA+=(--soak "${2:-10}")

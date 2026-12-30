@@ -135,6 +135,9 @@ def dashboard(root):
             "<input placeholder='serial / model search' oninput=\"for(const r of document.querySelectorAll('tbody tr'))"
             "r.hidden=!r.textContent.toLowerCase().includes(this.value.toLowerCase())\">"
             "<table><thead><tr>%s</tr></thead><tbody>%s</tbody></table>" % (head, body))
+    page += ("<p><button onclick=\"const t=[...document.querySelectorAll('tr:not([hidden])')].map(r=>[...r.cells]"
+             ".map(c=>JSON.stringify(c.textContent)).join()).join('\\n');const a=document.createElement('a');"
+             "a.href='data:text/csv,'+encodeURIComponent(t);a.download='reports.csv';a.click()\">CSV export</button>")
     with open(os.path.join(root, "dashboard.html"), "w", encoding="utf-8") as fh:
         fh.write(page)
     return True

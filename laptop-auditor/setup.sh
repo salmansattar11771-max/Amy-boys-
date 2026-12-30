@@ -55,7 +55,7 @@ fi
 # The text model is chosen at RUN time from the RAM of the machine being tested (audit.py).
 
 APT_PKGS=(dmidecode smartmontools nvme-cli stress-ng lm-sensors python3 python3-pip python3-tk python3-pil
-  upower xinput libinput-tools pciutils usbutils net-tools qrencode alsa-utils pulseaudio-utils ffmpeg memtester
+  ethtool iperf3 f3 glmark2 nwipe upower xinput libinput-tools pciutils usbutils net-tools qrencode alsa-utils pulseaudio-utils ffmpeg memtester
   mesa-utils x11-xserver-utils rfkill binutils ntfs-3g mokutil fonts-noto-core fonts-dejavu-core curl zstd
   tesseract-ocr tesseract-ocr-eng)
 PY_WHEELS=(fpdf2 uharfbuzz qrcode defusedxml fonttools)       # Pillow comes from apt (python3-pil)
