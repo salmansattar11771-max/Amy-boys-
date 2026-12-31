@@ -104,3 +104,9 @@ Apni `Jameel Noori Nastaleeq.ttf` (aur `...Kasheeda.ttf`) `Audit/fonts/` me rakh
 - `python3 Audit/fakecheck.py /run/media/ubuntu/USB2` (sirf free space)
 - `bash iso_tools/download_isos.sh /run/media/ubuntu/Ventoy`
 - Agli boot par tools wapis: `bash get_tools.sh --offline` (asli live boot par abhi test nahi hua)
+
+## AI models aur opt-in scripts
+- Lite: `qwen3:4b` + `qwen3-vl:2b`; full me `qwen3:8b` + `qwen3-vl:4b` bhi.
+- `bash build_gpu_burn.sh` (sirf NVIDIA + CUDA)
+- `bash setup_chipsec.sh --i-understand-it-can-hang`
+- `python3 iso_tools/shredos_brand.py <USB> --technician NAAM`
