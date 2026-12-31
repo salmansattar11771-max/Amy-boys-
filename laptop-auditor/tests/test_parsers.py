@@ -231,3 +231,8 @@ def test_uefifind_exit_codes(tmp_path, monkeypatch, result, status):
     dump.write_bytes(bytes(600_000))
     monkeypatch.setattr(pro, "cmd", lambda args, t=60: result if "uefifind" in args[0] else (1, ""))
     assert [r for r in toolbox.bios_inspect(str(tmp_path), str(dump)) if r[0] == "BIOS UEFIFind"][0][1] == status
+
+
+@pytest.mark.parametrize("text", ["", "Organisation_Details :\n{\n};\n", 'Organisation_Details :\n{\n  Business_Name = "x";\n};\n'])
+def test_shredos_rejects_incomplete(text):
+    assert not shredos_brand.validate(text)
