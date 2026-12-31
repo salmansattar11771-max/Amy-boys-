@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Usage: bash iso_tools/download_isos.sh <USB folder> [memtest systemrescue rescuezilla shredos]
 set -u
+DRY=0
+if [ "${1:-}" = "--dry-run" ]; then DRY=1; shift; fi
 dest="${1:-}"
 [ -d "$dest" ] || { echo "Usage: bash $0 <USB folder> [names...]" >&2; exit 1; }
 shift
@@ -10,17 +12,18 @@ cd "$dest/ISOs" || exit 1
 check() { echo "$1  $2" | sha256sum -c --quiet 2>/dev/null; }
 get() { # url file sha256
   if [ -z "$3" ]; then echo "[KAMI] $2: checksum nahi mila"; return 1; fi
+  [ "$DRY" -eq 1 ] && { echo "[DRY] $1 sha256=$3"; return 0; }
   check "$3" "$2" && { echo "[OK] $2"; return 0; }
   wget -c -q --show-progress -O "$2.part" "$1" || return 1
   if check "$3" "$2.part"; then mv "$2.part" "$2" && echo "[OK] $2"; else rm -f "$2.part"; echo "[KHARAB] $2"; return 1; fi
 }
-published() { wget -qO- "$1" | grep -F "$2" | grep -oE '^[0-9a-f]{64}' | head -1; }
+published() { wget -qO- "$1" | tr -d '\r' | awk -v f="$2" '($2==f || $2=="*"f) && length($1)==64 {print $1; exit}'; }
 for name in "$@"; do
   case "$name" in
     memtest)
       f=mt86plus_9.00_x86_64.iso.zip
       get "https://memtest.org/download/v9.00/$f" "$f" "$(published https://memtest.org/download/v9.00/sha256sum.txt "$f")" &&
-        python3 -m zipfile -e "$f" .
+        { [ "$DRY" -eq 1 ] || python3 -m zipfile -e "$f" .; }
       ;;
     systemrescue)
       f=systemrescue-13.04-amd64.iso

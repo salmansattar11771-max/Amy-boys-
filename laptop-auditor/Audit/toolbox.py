@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Opt-in wrappers around external tools. A missing tool gives an 'na' row, never an error."""
-import glob, json, os, shutil, tempfile
+import glob, json, os, re, shutil, tarfile, tempfile, time
 
+import batch2
+import offline_db
+import parsers
 import pro
 
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools")
@@ -23,85 +26,193 @@ def save(folder, name, text):
         fh.write(text)
 
 
+def nvme_status(results):
+    """results = {command: text} for one drive -> (status, detail)."""
+    smart = parsers.smart_log(results.get("smart-log"))
+    errors, test = parsers.error_log(results.get("error-log")), parsers.self_test(results.get("self-test-log"))
+    ident = parsers.id_ctrl(results.get("id-ctrl")) or {}
+    if not smart:
+        return "na", "smart-log parha nahi ja saka"
+    bad = smart["critical_warning"] or smart["media_errors"] or (test or {}).get("failed")
+    warn = errors or smart["percent_used"] >= 90
+    detail = "%s fw %s: media %d, error log %s, self-test fail %s, used %d%%" % (
+        ident.get("model", "?"), ident.get("firmware", "?"), smart["media_errors"],
+        "?" if errors is None else errors, (test or {}).get("failed", "?"), smart["percent_used"])
+    return ("bad" if bad else "warn" if warn else "ok"), detail
+
+
 def nvme_dump(folder):
-    out, bad = {}, 0
+    rows, raw = [], {}
     for dev in sorted(glob.glob("/dev/nvme?")):
-        for log in ("smart-log", "error-log"):
-            code, text = pro.cmd(pro.sudo(["nvme", log, dev, "-o", "json"]))
+        results = {}
+        for sub in ("smart-log", "error-log", "id-ctrl", "self-test-log"):
+            code, text = pro.cmd(pro.sudo(["nvme", sub, dev, "-o", "json"]))
             if code == 0:
-                out[os.path.basename(dev) + " " + log] = text
-                bad += media_errors(text)
-    if not out:
-        return ("NVMe deep", "na", "NVMe nahi ya nvme-cli nahi")
-    save(folder, "nvme_deep.json", json.dumps(out))
-    return ("NVMe deep", "bad" if bad else "ok", "media errors: %d (nvme_deep.json)" % bad)
-
-
-def media_errors(text):
-    try:
-        return int(json.loads(text).get("media_errors", 0))
-    except (ValueError, AttributeError, TypeError):
-        return 0
-
-
-def simple(folder, name, args, outfile, timeout=300):
-    code, text = pro.cmd(args, timeout)
-    if code == 0:
-        save(folder, outfile, text)
-    return row(name, code, text, outfile)
-
-
-def edid_dump(folder):
-    out = []
-    for path in glob.glob("/sys/class/drm/*/edid"):
-        code, text = pro.cmd(["edid-decode", path])
-        if text.strip() and code is not None:
-            out.append(text)
-    if not out:
-        return ("EDID decode", "na", "edid-decode ya screen data nahi")
-    save(folder, "edid.txt", "\n".join(out))
-    return ("EDID decode", "ok", "edid.txt")
-
-
-def deep_tools(folder):
-    rows = [nvme_dump(folder), edid_dump(folder),
-            simple(folder, "fwupd security", ["fwupdmgr", "security", "--force"], "fwupd_security.txt"),
-            simple(folder, "s-tui snapshot", ["s-tui", "-j"], "stui.json", 60),
-            simple(folder, "Intel GPU (igt)", ["lsgpu"], "lsgpu.txt", 60)]
-    if have("lact"):
-        pro.cmd(pro.sudo(["systemctl", "start", "lactd"]))
-    rows.append(simple(folder, "LACT GPU info", ["lact", "cli", "info"], "lact.txt", 60))
-    if shutil.which("hw-probe"):      # -save keeps it local; nothing is uploaded
-        out = os.path.join(folder, "hw_probe")
-        rows.append(row("hw-probe (offline)", *pro.cmd(pro.sudo(["hw-probe", "-all", "-save", out]), 600), ok="hw_probe/"))
-    else:
-        rows.append(("hw-probe (offline)", "na", "tool nahi mila"))
+                results[sub] = text
+        raw[dev] = results
+        rows.append(("NVMe " + os.path.basename(dev),) + nvme_status(results))
+    if not rows:
+        return [("NVMe deep", "na", "NVMe drive nahi")]
+    save(folder, "nvme_deep.json", json.dumps(raw))
     return rows
 
 
+def capture(folder, name, args, outfile, judge, timeout=300):
+    """Run, keep the raw text, and turn it into a row. judge(text) -> (status, detail) or None."""
+    code, text = pro.cmd(args, timeout)
+    if code is None:
+        return (name, "na", "tool nahi mila ya waqt khatam")
+    if text.strip():
+        save(folder, outfile, text)
+    verdict = judge(text)
+    return (name,) + verdict if verdict else (name, "na", "output samajh nahi aaya (%s)" % outfile)
+
+
+def j_fwupd(t):
+    d = parsers.fwupd(t)
+    return d and ("warn" if d["failed"] or d["warnings"] or d["hsi"] == 0 else "ok",
+                  "HSI:%s, %d/%d check fail: %s" % (d["hsi"], len(d["failed"]), d["total"], ", ".join(d["failed"][:4])))
+
+
+def j_edid(t, lookup=offline_db.lookup_edid):
+    d = parsers.edid(t)
+    if not d:
+        return None
+    known = lookup(d["pnp"], d["code"])
+    return ("ok" if d["checksum_ok"] else "warn", "%s %04X, %s, %s, checksum %s%s" % (
+        d["pnp"], d["code"], d["year"], d["resolution"], "theek" if d["checksum_ok"] else "KHARAB",
+        ", database: %s inch %s" % (known["inch"], known["res"]) if known else ", database me nahi"))
+
+
+def j_gpu(t):
+    d = parsers.intel_gpu_top(t)
+    return d and ("ok", "%d samples, max busy %.0f%%, max %.0f MHz" % (d["samples"], d["max_busy"], d["max_mhz"]))
+
+
+def j_lact(t):
+    d = parsers.lact(t)
+    return d and ("ok", "; ".join("%s: %s" % kv for kv in list(d.items())[:5]))
+
+
+def j_hwprobe(t):
+    d = parsers.hwprobe(t)
+    return d and ("warn" if d["failed"] else "ok", "%d devices, fail: %s" % (d["devices"], ", ".join(d["failed"][:4]) or "koi nahi"))
+
+
+def edid_dump(folder):
+    paths = [p for p in glob.glob("/sys/class/drm/*/edid")]
+    rows = [capture(folder, "EDID decode", ["edid-decode", p], "edid.txt", j_edid) for p in paths]
+    good = [r for r in rows if r[1] != "na"]
+    return good[0] if good else ("EDID decode", "na", "edid-decode ya screen data nahi")
+
+
+def intel_gpu(folder):
+    # intel_gpu_top runs until stopped, so timeout ends it and its output is still read
+    return capture(folder, "Intel GPU (intel_gpu_top)",
+                   pro.sudo(["timeout", "5", "intel_gpu_top", "-J", "-s", "1000"]), "intel_gpu.json", j_gpu, 20)
+
+
+def hw_probe(folder):
+    """-save only: nothing is uploaded."""
+    if not shutil.which("hw-probe"):
+        return ("hw-probe (offline)", "na", "tool nahi mila")
+    out = os.path.join(folder, "hw_probe")
+    os.makedirs(out, exist_ok=True)          # hw-probe refuses a missing folder
+    code, _ = pro.cmd(pro.sudo(["hw-probe", "-all", "-save", out]), 600)
+    archive = os.path.join(out, "hw.info.txz")
+    if code != 0 or not os.path.exists(archive):
+        return ("hw-probe (offline)", "na", "snapshot nahi bana")
+    try:
+        with tarfile.open(archive) as tar:
+            text = tar.extractfile("hw.info/devices").read().decode("utf-8", "replace")
+    except (OSError, KeyError, tarfile.TarError, AttributeError):
+        return ("hw-probe (offline)", "na", "archive parhi nahi gayi")
+    verdict = j_hwprobe(text)
+    return ("hw-probe (offline)",) + verdict if verdict else ("hw-probe (offline)", "na", "devices list khali")
+
+
+def deep_tools(folder):
+    rows = nvme_dump(folder) + [edid_dump(folder),
+                                capture(folder, "fwupd security", ["fwupdmgr", "security", "--json"], "fwupd.json", j_fwupd),
+                                thermal_timeline(folder), intel_gpu(folder)]
+    if have("lact"):
+        pro.cmd(pro.sudo(["systemctl", "start", "lactd"]))
+    rows += [capture(folder, "LACT GPU info", ["lact", "cli", "info"], "lact.txt", j_lact, 60), hw_probe(folder)]
+    return rows
+
+
+def thermal_timeline(folder, count=15, gap=2.0):
+    """Timed s-tui samples -> soak.csv, soak.png and a throttle summary."""
+    samples, start = [], time.time()
+    for i in range(count):
+        d = parsers.stui(pro.cmd(["s-tui", "-j"], 20)[1])
+        if not d:
+            break
+        samples.append((int(time.time() - start), d["temp"], round(d["ghz"], 2)))
+        if i + 1 < count:
+            time.sleep(gap)
+    s = parsers.thermal_summary(samples)
+    if not s or not s["max_temp"]:       # a clock without a temperature proves nothing
+        return ("Thermal timeline", "na", "s-tui nahi mila ya sensor data nahi")
+    if not os.path.exists(os.path.join(folder, "soak.csv")):
+        batch2.save_soak(samples, folder)
+    return ("Thermal timeline", "warn" if s["throttled_samples"] else "ok", "max %.0f C, %.2f-%.2f GHz, throttle samples %d" % (
+        s["max_temp"], s["min_ghz"], s["max_ghz"], s["throttled_samples"]))
+
+
 def bench(folder, test="pts/compress-7zip"):
-    return simple(folder, "Phoronix benchmark", ["phoronix-test-suite", "batch-benchmark", test], "benchmark.txt", 1800)
+    """Offline only: the test must already be installed, nothing is downloaded during an audit."""
+    home = os.path.expanduser("~/.phoronix-test-suite")
+    if not glob.glob(os.path.join(home, "installed-tests", test + "-*")):
+        return ("Phoronix benchmark", "na", "test pehle se install nahi: phoronix-test-suite install " + test)
+    os.environ.update(TEST_RESULTS_NAME="audit", TEST_RESULTS_IDENTIFIER="audit", FORCE_TIMES_TO_RUN="1")
+    pro.cmd(["phoronix-test-suite", "batch-benchmark", test], 1800)
+    found = sorted(glob.glob(os.path.join(home, "test-results", "audit*", "composite.xml")), key=os.path.getmtime)
+    if not found:
+        return ("Phoronix benchmark", "na", "nateeja file nahi bani")
+    shutil.copy(found[-1], os.path.join(folder, "benchmark.xml"))
+    with open(found[-1], encoding="utf-8") as fh:
+        results = parsers.pts(fh.read())
+    if not results:
+        return ("Phoronix benchmark", "na", "XML parha nahi gaya")
+    return ("Phoronix benchmark", "ok", "; ".join("%s %.0f %s" % r for r in results[:3]))
+
+
+def dump_problem(path):
+    """Why a supplied BIOS dump must not be inspected, or None."""
+    real = os.path.realpath(path)
+    if real.startswith(("/dev/", "/sys/", "/proc/")) or not os.path.isfile(real):
+        return "aam file dein (device nahi)"
+    if not 512 * 1024 <= os.path.getsize(real) <= 64 * 1024 * 1024:
+        return "size BIOS dump jaisa nahi (0.5-64 MB)"
+    return None
 
 
 def bios_inspect(folder, dump):
-    """Inspects a copy of a BIOS dump the person supplied. Nothing is read from or written to the chip."""
-    if not os.path.isfile(dump):
-        return [("BIOS dump", "na", "file nahi mili")]
+    """Works on a copy of a BIOS dump the person supplied. Never touches the flash chip."""
+    why = dump_problem(dump)
+    if why:
+        return [("BIOS dump", "na", why)]
     rows = []
     with tempfile.TemporaryDirectory() as tmp:
         copy = shutil.copy(dump, os.path.join(tmp, "bios.bin"))
-        for name, args, out in (("UEFIExtract", [have("uefiextract") or "uefiextract", copy, "report"], "uefi_report.txt"),
-                                ("Binwalk", ["binwalk", copy], "binwalk.txt")):
-            code, text = pro.cmd(args, 600)
-            report = copy + ".report.txt"
-            if name == "UEFIExtract" and os.path.exists(report):
-                with open(report, errors="replace") as fh:
-                    text += fh.read()
-            if code == 0 and "may be corrupted" in text:
-                code = 1
-            if code == 0:
-                save(folder, out, text)
-            rows.append(row("BIOS " + name, code, text, out))
+        code, text = pro.cmd([have("uefiextract") or "uefiextract", copy, "report"], 600)
+        report = copy + ".report.txt"
+        if code == 0 and os.path.exists(report):
+            with open(report, errors="replace") as fh:
+                text = fh.read()
+            save(folder, "uefi_report.txt", text)
+        d = parsers.uefi_report(text) if code == 0 else None
+        rows.append(("BIOS UEFIExtract", "ok", "volumes %(volumes)d, files %(files)d, GUID %(guids)d, ME region %(intel_me)s, signed %(signed_sections)d" % d)
+                    if d else ("BIOS UEFIExtract", "na", "image parse nahi hui"))
+        # "$FPT" marks an Intel ME firmware partition table
+        code, text = pro.cmd([have("uefifind") or "uefifind", copy, "all", "count", "24465054"], 600)
+        hit = ["0"] if code == 8 and not text.strip() else text.strip().split()     # exit 8 = no match
+        code = 0 if code == 8 and hit == ["0"] else code
+        rows.append(("BIOS UEFIFind", "ok", "Intel ME table ($FPT) matches: " + hit[-1]) if code == 0 and hit and hit[-1].isdigit()
+                    else ("BIOS UEFIFind", "na", "pattern nahi mila ya tool nahi"))
+        rows.append(capture(folder, "BIOS Binwalk", ["binwalk", copy], "binwalk.txt",
+                            lambda t: ("ok", "%d signatures (binwalk.txt)" % n) if (n := len(re.findall(r"^\d+\s+0x", t, re.M))) else None, 600))
     return rows
 
 
@@ -109,4 +220,12 @@ def chipsec(folder, ask=input):
     print("\n*** KHATRA: chipsec firmware ko low-level chherta hai. Laptop HANG ya REBOOT ho sakta hai. ***")
     if ask("Apni machine hai aur data save hai to likhein I ACCEPT: ").strip() != "I ACCEPT":
         return ("chipsec", "na", "cancel")
-    return simple(folder, "chipsec", pro.sudo(["chipsec_main"]), "chipsec.txt", 900)
+    python = os.path.join(TOOLS, "chipsec-venv", "bin", "chipsec_main")
+    exe = python if os.path.exists(python) else "chipsec_main"
+    return capture(folder, "chipsec", pro.sudo([exe]), "chipsec.txt", j_chipsec, 900)
+
+
+def j_chipsec(t):
+    d = parsers.chipsec(t)
+    return d and ("bad" if d["FAILED"] else "warn" if d["WARNING"] else "ok",
+                  "passed %d, failed %d, warning %d" % (len(d["PASSED"]), len(d["FAILED"]), len(d["WARNING"])))

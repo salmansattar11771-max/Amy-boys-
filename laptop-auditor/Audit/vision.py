@@ -154,6 +154,9 @@ def pick_vision_model(installed=None, avail_gb=None):
     forced = os.environ.get("AUDIT_VISION_MODEL")
     if forced and forced in installed:
         return forced
+    for need, name in ((7.0, "qwen3-vl:4b"), (3.5, "qwen3-vl:2b")):
+        if avail >= need and name in installed:
+            return name
     if avail >= 4.8 and "qwen2.5vl:3b" in installed:
         return "qwen2.5vl:3b"
     if avail >= 2.5 and "moondream:latest" in installed:

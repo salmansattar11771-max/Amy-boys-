@@ -1,0 +1,3 @@
+pci:1af4-1041-1af4-1041;02-00-00;works;ethernet controller;virtio_pci;Red Hat, Inc.;Virtio 1.0 network device;Red Hat, Inc.;Virtio 1.0 network device
+pci:1af4-1042-1af4-1042;01-80-00;detected;storage controller;virtio_pci;Red Hat, Inc.;Virtio 1.0 block device;Red Hat, Inc.;Virtio 1.0 block device
+pci:1af4-1042-1af4-1042;01-80-00;detected;storage controller;virtio_pci;Red Hat, Inc.;Virtio 1.0 block device;Red Hat, Inc.;Virtio 1.0 block device

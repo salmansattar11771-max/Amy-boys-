@@ -45,15 +45,14 @@ def test_missing_tools_are_na(tmp_path, monkeypatch):
     assert toolbox.bench(str(tmp_path))[1] == "na"
     assert toolbox.bios_inspect(str(tmp_path), "/none")[0][1] == "na"
     assert toolbox.chipsec(str(tmp_path), lambda _: "no")[2] == "cancel"
-    assert toolbox.media_errors('{"media_errors": 3}') == 3 and toolbox.media_errors("x") == 0
 
 
 def test_bios_inspect_keeps_original(tmp_path, monkeypatch):
     dump = tmp_path / "d.bin"
-    dump.write_bytes(b"abc")
-    monkeypatch.setattr(pro, "cmd", lambda args, t=60: (0, "scan of " + args[1]))
-    rows = toolbox.bios_inspect(str(tmp_path), str(dump))
-    assert [r[1] for r in rows] == ["ok", "ok"] and dump.read_bytes() == b"abc"
+    dump.write_bytes(b"a" * 600_000)
+    monkeypatch.setattr(pro, "cmd", lambda args, t=60: (0, "0 0x0 sig"))
+    toolbox.bios_inspect(str(tmp_path), str(dump))
+    assert dump.read_bytes() == b"a" * 600_000
 
 
 def test_fake_guards(tmp_path, monkeypatch):

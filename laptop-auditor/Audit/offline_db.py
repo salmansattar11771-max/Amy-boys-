@@ -45,6 +45,43 @@ def cpu_key(name):
     return (m.group(1) if m else name).lower()
 
 
+NOTES = [
+    ("WHEA hardware error", "Windows logs processor, memory and PCIe hardware errors as Microsoft-Windows-WHEA-Logger."),
+    ("Kernel-Power 41", "Windows restarted without a clean shutdown: power cut, held button, crash or power fault."),
+    ("SSD percentage used", "Vendor estimate of rated write endurance consumed. 100 does not mean failure."),
+    ("HSI firmware security", "HSI:0 means firmware security settings are weak, for example Secure Boot off."),
+    ("rfkill blocked wifi bluetooth", "Airplane mode or a hardware switch blocks radios. Turn it off and retest."),
+    ("Ethernet 100 Mb/s link drop", "Often a cable, router port or replugging. Retest with another cable."),
+]
+
+
+def index(db):
+    """One full-text index over every source."""
+    db.executemany("INSERT INTO docs VALUES('note',?,?)", NOTES)
+    db.execute("INSERT INTO docs SELECT 'pci', id, name FROM pci")
+    db.execute("INSERT INTO docs SELECT 'cpu', name, 'TDP ' || tdp || ', cores ' || cores FROM cpu")
+    db.execute("INSERT INTO docs SELECT 'smart', model, 'samples ' || COUNT(*) || ', avg power-on days ' || "
+               "CAST(AVG(days) AS INT) || ', with errors ' || SUM(err>0) FROM smart GROUP BY model")
+    db.execute("INSERT INTO docs SELECT 'edid', model, 'made ' || made || ', ' || inch || ' inch, ' || res FROM edid")
+
+
+def search(text, path=DB, limit=5):
+    words = re.findall(r"[A-Za-z0-9]+", str(text))[:8]
+    if not words or not os.path.exists(path):
+        return []
+    q = " OR ".join('"%s"' % w for w in words)
+    try:
+        return ["%s %s: %s" % r for r in query(
+            "SELECT kind, title, body FROM docs WHERE docs MATCH ? ORDER BY rank LIMIT %d" % int(limit), (q,), path)]
+    except sqlite3.OperationalError:
+        return []
+
+
+def lookup_edid(pnp, code, path=DB):
+    r = query("SELECT model, made, inch, res FROM edid WHERE upper(model)=?", ("%s%04X" % (str(pnp).upper(), int(code)),), path)
+    return dict(zip(("model", "made", "inch", "res"), r[0])) if r else None
+
+
 def build(fetch, path=DB):
     """fetch(url) -> text. Returns names of sources that failed."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -53,7 +90,8 @@ def build(fetch, path=DB):
         os.remove(tmp)
     db, failed = sqlite3.connect(tmp), []
     db.executescript("CREATE TABLE pci(id TEXT, name TEXT); CREATE TABLE cpu(key TEXT, name TEXT, tdp TEXT, cores TEXT);"
-                     "CREATE TABLE smart(model TEXT, days REAL, err INTEGER); CREATE TABLE edid(model TEXT, made TEXT, inch TEXT, res TEXT);")
+                     "CREATE TABLE smart(model TEXT, days REAL, err INTEGER); CREATE TABLE edid(model TEXT, made TEXT, inch TEXT, res TEXT);"
+                     "CREATE VIRTUAL TABLE docs USING fts5(kind, title, body);")
     for kind, url in SOURCES.items():
         try:
             text = fetch(url)
@@ -71,6 +109,7 @@ def build(fetch, path=DB):
             db.executemany("INSERT INTO smart VALUES(?,?,?)",
                            ((r.get("Model", "").rstrip(". "), float(r["Days"]), int(r["Err"])) for r in md_rows(text)
                             if r.get("Days", "").isdigit() and r.get("Err", "").isdigit()))
+    index(db)
     db.commit()
     db.close()
     os.replace(tmp, path)

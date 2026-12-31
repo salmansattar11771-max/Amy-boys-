@@ -3,12 +3,13 @@
 
 The AI can only call the fixed functions below. They read report data already collected; none runs a
 command, takes a path or changes anything. Python rules keep the score and verdict."""
-import argparse, hashlib, json, os, re, shutil, signal, sqlite3, subprocess, sys, tarfile, tempfile, urllib.request
+import argparse, hashlib, json, os, re, shutil, signal, subprocess, sys, tarfile, tempfile, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import audit  # noqa: E402
 import offline_db  # noqa: E402
+import parsers  # noqa: E402
 import pro  # noqa: E402
 
 VK_URL = ("https://github.com/GpuZelenograd/memtest_vulkan/releases/download/v0.5.0/"
@@ -91,51 +92,60 @@ def psu_rows(sensors_text, mode):
              ", ".join(t for _, t in found) + (" (shak: 5% se bahar, meter se tasdeeq karein)" if any(b for b, _ in found) else ""))]
 
 
-NOTES = [
-    ("WHEA hardware error", "Windows logs processor, memory and PCIe hardware errors as Microsoft-Windows-WHEA-Logger. Repeated entries need a hardware check."),
-    ("Kernel-Power 41", "Windows was restarted without a clean shutdown: power cut, held power button, crash or power fault. One or two are not proof of a fault."),
-    ("SSD percentage used", "Vendor estimate of rated write endurance consumed. 100 does not mean the drive has failed."),
-    ("HSI firmware security", "HSI:0 means firmware security settings are weak or disabled, for example Secure Boot off. It is not a broken part."),
-    ("rfkill blocked wifi bluetooth", "Airplane mode or a hardware switch blocks radios. Turn it off and test again before calling it a fault."),
-    ("Ethernet 100 Mb/s link drop", "Often caused by a cable, router port or replugging. Retest with another cable."),
-]
-
-
-def db_notes(query):
-    """Retrieval over the offline database: PCI names that match the question."""
-    words = [w for w in re.findall(r"[A-Za-z0-9]{3,}", str(query))][:3]
-    return [("PCI " + i, n) for w in words for i, n in offline_db.query(
-        "SELECT id, name FROM pci WHERE name LIKE ? LIMIT 3", ("%" + w + "%",))]
-
-
 def dmesg_errors(text):
     pattern = r"mce:|hardware error|AER:|I/O error|nvme.*(timeout|reset)|EDAC|critical temperature"
     return [line[-200:] for line in text.splitlines() if re.search(pattern, line, re.I)][-20:]
 
 
+def context(ram):
+    return 4096 if ram < 12 else 8192
+
+
 def pick(ram=None, available=None):
-    """16 GB class machines get the bigger Qwen3 model if it is on the USB."""
+    """Under 5.5 GB: no AI. Up to 15 GB: qwen3:4b. 16 GB class: qwen3:8b."""
     ram = audit.ram_gb() if ram is None else ram
-    if ram >= 15:
-        if available is None:
-            try:
-                available = [m["name"] for m in audit._ollama("/api/tags", timeout=10).get("models", [])]
-            except Exception:
-                available = []
-        if "qwen3:8b" in available:
-            return "qwen3:8b"
-    return audit.pick_model() if ram >= 5 else None
+    if ram < 5.5:
+        return None
+    if available is None:
+        try:
+            available = [m["name"] for m in audit._ollama("/api/tags", timeout=10).get("models", [])]
+        except Exception:
+            return None
+    order = (["qwen3:8b"] if ram >= 15 else []) + ["qwen3:4b", "qwen2.5:3b"]
+    return next((m for m in order if m in available), None)
 
 
 def search_notes(query):
-    db = sqlite3.connect(":memory:")
-    db.execute("CREATE VIRTUAL TABLE n USING fts5(title, body)")
-    db.executemany("INSERT INTO n VALUES (?, ?)", NOTES + db_notes(query))
-    words = re.findall(r"[A-Za-z0-9]+", str(query))[:8]
-    if not words:
-        return []
-    q = " OR ".join('"%s"' % w for w in words)
-    return ["%s: %s" % r for r in db.execute("SELECT title, body FROM n WHERE n MATCH ? ORDER BY rank LIMIT 3", (q,))]
+    """Unified index on the USB; the built-in notes when the database is missing."""
+    hits = offline_db.search(query)
+    if hits:
+        return hits
+    words = [w.lower() for w in re.findall(r"[A-Za-z0-9]{3,}", str(query))]
+    return ["%s: %s" % n for n in offline_db.NOTES if any(w in (n[0] + n[1]).lower() for w in words)][:3]
+
+
+def disk_device():
+    for name in ("/dev/nvme0n1", "/dev/sda"):
+        if os.path.exists(name):
+            return name
+    return None
+
+
+def smart_live(kind, run=None, device=None):
+    """smartctl without sudo. If the system refuses, say so instead of guessing."""
+    run = run or pro.cmd
+    device = device or disk_device()
+    if not device:
+        return "drive nahi mili"
+    code, text = run(["smartctl", "-l", kind, device])
+    parsed = parsers.smartctl_errors(text) if kind == "error" else parsers.smartctl_selftest(text)
+    return "live read ki ijazat ya data nahi" if parsed is None else {kind: parsed}
+
+
+def nvme_errors_live(run=None):
+    code, text = (run or pro.cmd)(["nvme", "error-log", "/dev/nvme0", "-o", "json"])
+    n = parsers.error_log(text) if code == 0 else None
+    return "live read ki ijazat ya NVMe nahi" if n is None else {"error_entries": n}
 
 
 def evidence(report):
@@ -157,6 +167,11 @@ def tools_for(report):
         "get_windows_history": lambda **_: x.get("windows_history") or {},
         "get_smart_errors": lambda **_: hw.get("storage") or {},
         "get_dmesg_hw_errors": lambda **_: dmesg_errors(pro.cmd(["journalctl", "-k", "-b", "--no-pager"])[1]),
+        "get_smart_error_log": lambda **_: smart_live("error"),
+        "get_smart_selftest_log": lambda **_: smart_live("selftest"),
+        "get_nvme_error_log": lambda **_: nvme_errors_live(),
+        "lookup_edid": lambda query="", **_: (offline_db.lookup_edid(query[:3], int(query[3:], 16))
+                                              if re.fullmatch(r"[A-Za-z]{3}[0-9A-Fa-f]{4}", query) else None) or "maloom nahi",
         "lookup_pci_id": lambda query="", **_: offline_db.lookup_pci(query) or "maloom nahi",
         "lookup_cpu_specs": lambda query="", **_: offline_db.lookup_cpu(query or cpu) or "maloom nahi",
         "lookup_smart_reliability": lambda query="", **_:
@@ -196,7 +211,7 @@ def ask(report, question, model, chat=None, turns=5):
     try:
         for _ in range(turns):
             msg = chat({"model": model, "messages": messages, "tools": schema(tools), "stream": False,
-                        "options": {"num_ctx": 8192}}).get("message", {})
+                        "options": {"num_ctx": context(audit.ram_gb())}}).get("message", {})
             calls = msg.get("tool_calls")
             if not calls:
                 calls = text_call(msg.get("content"))

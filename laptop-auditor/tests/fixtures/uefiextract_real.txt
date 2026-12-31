@@ -1,0 +1,14 @@
+        Type         |        Subtype        |   Base   |   Size   |  CRC32   |   Name 
+ Image               | UEFI                  | 00000000 | 0037C000 | 881FDC00 |  UEFI image
+ Volume              | FFSv2                 | 00000000 | 00348000 | DC0961AE | - 48DB5E17-707C-472D-91CD-1613E7EF51B0
+ File                | Volume image          | 00000078 | 0016D2DF | CE7E7946 | -- 9E21FD93-9C72-4C15-8C4B-E77F1DB2D792
+ Section             | GUID defined          | 00000090 | 0016D2C7 | 48FD80D7 | --- EE4E5898-3914-4259-9D6E-DC7BD79403CF
+ Section             | Raw                   |   N/A    | 0000007C | 3A3CD69B | ---- Raw section
+ Section             | Volume image          |   N/A    | 000E0004 | CB5647F1 | ---- Volume image section
+ Volume              | FFSv2                 |   N/A    | 000E0000 | E5527B80 | ----- 6938079B-B503-4E3D-9D24-B28337A25806
+ File                | Freeform              |   N/A    | 0000002C | EBCA0E03 | ------ 1B45CC0A-156A-428A-AF62-49864DA0E6E6 | PEI apriori file
+ Section             | Raw                   |   N/A    | 00000014 | 9DA8B7BD | ------- Raw section
+ File                | Pad                   |   N/A    | 00000040 | FCA037EF | ------ Padding file
+ File                | PEI core              |   N/A    | 000063BA | 64B8D4F2 | ------ 52C05B14-0B98-496C-BC3B-04B50211D680 | PeiCore
+ Section             | Raw                   |   N/A    | 0000003C | D8D3C583 | ------- Raw section
+ Section             | PE32 image            |   N/A    | 00006344 | EEF3DD00 | ------- PE32 image section

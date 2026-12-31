@@ -1,9 +1,0 @@
-# ShredOS / nwipe certificate branding template. Apni maloomat likhein.
-# Not verified on a real ShredOS boot yet: check the certificate before giving it to a customer.
-Organisation_Details :
-{
-  Business_Name = "GHAZI & LUQMAN";
-  Business_Address = "";
-  Contact_Name = "";
-  Contact_Phone = "";
-};

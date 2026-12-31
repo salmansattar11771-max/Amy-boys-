@@ -11,7 +11,7 @@
 #   Audit/cache/debs           apt packages (ffmpeg, tesseract, smartctl ...)
 #   Audit/cache/wheels         python packages
 #   Audit/cache/ollama         Ollama program (CPU build)
-#   Audit/cache/ollama_models  AI models: text (qwen2.5:3b, qwen3:8b) + vision (qwen2.5vl:3b, moondream)
+#   Audit/cache/ollama_models  AI models: text (qwen3:4b, qwen3:8b) + vision (qwen3-vl:2b, qwen3-vl:4b)
 #
 # Live Ubuntu apna disk RAM me rakhta hai, isliye bhaari cheezein USB me jati hain.
 # =============================================================================
@@ -46,12 +46,12 @@ internet_ok() {
 
 # ---- what to install -----------------------------------------------------------
 if [ "$LITE" -eq 1 ]; then
-  TEXT_MODELS=(qwen2.5:3b)
-  VISION_MODELS=(qwen2.5vl:3b)
+  TEXT_MODELS=(qwen3:4b)
+  VISION_MODELS=(qwen3-vl:2b)
   NEED_GB=9
 else
-  TEXT_MODELS=(qwen2.5:3b qwen3:8b)      # 3b for small-RAM machines, 8b when the machine has 10 GB+ RAM
-  VISION_MODELS=(qwen2.5vl:3b moondream) # moondream = light backup when RAM is short
+  TEXT_MODELS=(qwen3:4b qwen3:8b)        # 3b for small-RAM machines, 8b when the machine has 16 GB class RAM
+  VISION_MODELS=(qwen3-vl:2b qwen3-vl:4b) # moondream = light backup when RAM is short
   NEED_GB=16
 fi
 # The text model is chosen at RUN time from the RAM of the machine being tested (audit.py).

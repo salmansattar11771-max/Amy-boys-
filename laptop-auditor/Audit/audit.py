@@ -1469,7 +1469,7 @@ def pick_model(forced=None, installed=None, ram=None):
     if want and want in installed:
         return want
     ram = ram_gb() if ram is None else ram
-    order = PREFERRED_MODELS if ram >= 10 else ["qwen2.5:3b", "qwen2.5:1.5b", "qwen2.5:7b", "qwen3:8b"]
+    order = PREFERRED_MODELS if ram >= 10 else ["qwen3:4b", "qwen2.5:3b", "qwen2.5:1.5b", "qwen2.5:7b", "qwen3:8b"]
     for m in order:
         if m in installed:
             return m

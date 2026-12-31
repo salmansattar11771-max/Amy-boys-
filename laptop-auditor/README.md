@@ -96,6 +96,9 @@ Apni `Jameel Noori Nastaleeq.ttf` (aur `...Kasheeda.ttf`) `Audit/fonts/` me rakh
 - `python3 ventoy_isos.py` (rescue ISO checklist)
 
 ## Optional tools
+- AI models: qwen3:4b + qwen3-vl:2b (8 GB), qwen3:8b + qwen3-vl:4b (16 GB+). qwen3-vl ko Ollama 0.12.7+ chahiye.
+- `bash build_gpu_burn.sh`, `bash setup_chipsec.sh --i-understand-it-can-hang`
+- `python3 iso_tools/shredos_brand.py <USB> --technician NAME`
 - `bash get_tools.sh` (ek dafa internet): tools + offline database
 - `bash run.sh --auto --deep-tools [--bench] [--bios-dump dump.bin] [--unsafe-firmware-audit]`
 - `python3 Audit/fakecheck.py /run/media/ubuntu/USB2` (sirf free space)
