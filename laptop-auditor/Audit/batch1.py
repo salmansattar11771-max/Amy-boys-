@@ -138,6 +138,7 @@ def unify(report, raw, rows, checks):
     items = (checks or {}).get("items") or {}
     fails = [i for i in items.values() if i["status"] == "FAIL"]
     major = [i for i in fails if i.get("major")]
+    items_all, items = items, {k: v for k, v in items.items() if v["status"] != "NOT_PRESENT"}
     done = sum(i["status"] in ("PASS", "FAIL") for i in items.values())
     incomplete = checks is not None and done < len(items)
     if fails:
@@ -156,10 +157,10 @@ def unify(report, raw, rows, checks):
     text = audit.VERDICT_TEXT[verdict]
     if incomplete:
         text += " - manual test ADHURA"
-        reason += " | WARNING: manual test %d/%d hua, baqi NOT_TESTED" % (done, len(items))
+        reason += " | خبردار: ہاتھ والا ٹیسٹ %d/%d ہوا" % (done, len(items))
     findings = [f for f in report.get("findings", []) if not f["key"].startswith("m_")
                 and not (checks is not None and f["key"].startswith("q") and f["status"] == "na")]
-    for key, i in items.items():
+    for key, i in items_all.items():
         st = {"PASS": "ok", "FAIL": "bad" if i.get("major") else "warn"}.get(i["status"], "na")
         findings.append({"key": "m_" + key, "purza": "Manual: " + i["name"], "status": st, "weight": 0,
                          "detail": i["status"] + (": " + i["note"] if i.get("note") else ""),
@@ -191,6 +192,8 @@ def apply(folder, rows, keydir, use_ai=True):
     with open(os.path.join(folder, "Raw_Data.json"), encoding="utf-8") as fh:
         raw = json.load(fh)
     checks = load_manual(folder)
+    report["crash_dumps"] = raw.get("os_minidumps") or 0
+    report["unsafe_shutdowns"] = (audit.parse_all(raw).get("ssd") or {}).get("unsafe") or 0
     level, why = unify(report, raw, rows, checks)
     hw = hardware(raw)
     meta = report.get("meta", {})

@@ -23,7 +23,7 @@ from fpdf import FPDF
 from fpdf.fonts import FontFace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bidi_fix import isolate  # noqa: E402
+from bidi_fix import isolate, wrap  # noqa: E402
 
 PHOTO_NAMES = [("Photo_Front.jpg", "سامنے کی تصویر"), ("Photo_Back.jpg", "پیچھے کی تصویر"),
                ("Photo_Bottom.jpg", "نیچے / اندرونی حصے کی تصویر"), ("Photo_Serial.jpg", "سیریل اسٹیکر کی تصویر")]
@@ -86,7 +86,7 @@ def make_qr(payload, path):
 
 class UrduPDF(FPDF):
     def normalize_text(self, text):
-        return isolate(super().normalize_text(text))
+        return "\n".join(isolate(t) for t in super().normalize_text(text).split("\n"))
 
     def footer(self):
         self.set_y(-12)
@@ -125,7 +125,7 @@ def make_pdf(d, out_dir, photos_dir=None):
         pdf.set_font("Urdu", style, size)
         pdf.set_text_color(*color)
         pdf.set_x(pdf.l_margin)
-        pdf.multi_cell(W, h * tall, text, align=align, new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(W, h * tall, wrap(text, W - 4, pdf.get_string_width), align=align, new_x="LMARGIN", new_y="NEXT")
         pdf.set_text_color(0, 0, 0)
 
     def heading(text):
@@ -188,7 +188,8 @@ def make_pdf(d, out_dir, photos_dir=None):
             style = FontFace(fill_color=COLORS[f["status"]])
             row = table.row()
             row.cell(f["risk"], style=style)
-            row.cell(f["detail"])
+            pdf.set_font("Urdu", "", 11)
+            row.cell(wrap(f["detail"], W * 98 / 190 - 4, pdf.get_string_width))
             row.cell(f["status_plain"], style=style)
             row.cell(f["purza"])
 
@@ -239,6 +240,8 @@ def make_pdf(d, out_dir, photos_dir=None):
             line("Drive %s: %s, %s, %s, serial %s" % (d_["name"], d_["model"], d_["size"], d_["tran"], d_["serial"]), 11, "B", "L", 6)
         soak_png = os.path.join(out_dir, "soak.png")
         if os.path.exists(soak_png):
+            if os.path.exists(os.path.join(out_dir, "soak_idle")):
+                line("IDLE / NO_LOAD graph: yeh stress test ka saboot nahi", 11, "B", "L", 7)
             if pdf.get_y() > pdf.h - 90:
                 pdf.add_page()
             pdf.image(soak_png, x=pdf.l_margin, y=pdf.get_y() + 2, w=W)

@@ -27,7 +27,7 @@ def net_by_interface(stats, journal=""):
         own = "\n".join(l for l in journal.splitlines() if re.search(r"\b%s\b" % re.escape(name), l))
         _, st, detail = net_errors(text, own)
         status = "warn" if st == "warn" else status
-        parts.append("%s: %s%s" % (name, detail, "" if up else " (cable/link nahi)"))
+        parts.append("%s: %s%s%s" % (name, detail, "" if up else " (cable/link nahi)", " [warn]" if st == "warn" else ""))
     return ("Network errors", status if parts else "ok", "; ".join(parts) or "interface nahi mila")
 
 

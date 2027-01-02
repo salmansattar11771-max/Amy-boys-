@@ -79,6 +79,18 @@ def row(s):
     return ("Windows Black Box", status, text)
 
 
+def annotate(row, dumps, unsafe):
+    """A clean event log must not hide crash dumps or forced power-offs."""
+    name, status, text = row
+    notes = []
+    if dumps:
+        status = status if status == "bad" else "warn"
+        notes.append("ATTENTION: crash (BSOD) dump files %d" % dumps)
+    if unsafe and unsafe >= 20:
+        notes.append("INFO: unsafe shutdowns %d" % unsafe)
+    return (name, status, " | ".join([text] + notes))
+
+
 def domain_info(read):
     """read(key, value) -> str or None. Indicators only."""
     cur = read("Select", "Current")

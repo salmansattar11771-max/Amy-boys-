@@ -70,8 +70,14 @@ def capture(folder, name, args, outfile, judge, timeout=300):
 
 def j_fwupd(t):
     d = parsers.fwupd(t)
-    return d and ("warn" if d["failed"] or d["warnings"] or d["hsi"] == 0 else "ok",
-                  "HSI %s, %d/%d check fail: %s" % ("maloom nahi" if d["hsi"] is None else d["hsi"], len(d["failed"]), d["total"], ", ".join(d["failed"][:4])))
+    if not d:
+        return d
+    live = [f for f in d["failed"] if "linux kernel" in f.lower() or "lockdown" in f.lower()]
+    real = [f for f in d["failed"] if f not in live]
+    text = "HSI %s, %d/%d check fail: %s" % ("maloom nahi" if d["hsi"] is None else d["hsi"], len(real), d["total"], ", ".join(real[:4]))
+    if live:
+        text += " | live USB ki wajah se (hardware masla nahi): " + ", ".join(live)
+    return ("warn" if real or d["hsi"] == 0 else "ok", text)
 
 
 def j_edid(t, lookup=offline_db.lookup_edid):
@@ -156,6 +162,7 @@ def thermal_timeline(folder, count=15, gap=2.0):
         return ("Thermal timeline", "na", "s-tui nahi mila ya sensor data nahi")
     if not os.path.exists(os.path.join(folder, "soak.csv")):
         batch2.save_soak(samples, folder)
+        open(os.path.join(folder, "soak_idle"), "w").close()
     return ("Thermal timeline", "warn" if s["throttled_samples"] else "ok", "IDLE / NO_LOAD (stress proof nahi): max %.0f C, %.2f-%.2f GHz, throttle samples %d" % (
         s["max_temp"], s["min_ghz"], s["max_ghz"], s["throttled_samples"]))
 

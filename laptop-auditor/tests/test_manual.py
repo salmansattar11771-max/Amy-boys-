@@ -151,5 +151,5 @@ def test_firmware_settings_do_not_raise_risk():
 
 def test_buyer_notes():
     p = {"cpu": {"model": "Intel(R) Core(TM) i5-7Y54 CPU"}, "ram": [{"speed": "LPDDR3 1867"}]}
-    assert [k for k, _ in audit.buyer_notes(p)] == ["ram", "cpu"]
+    assert [k for k, _ in audit.buyer_notes(p)] == ["ram", "cpu", "cpu"]
     assert audit.buyer_notes({"cpu": {"model": "i5-8250U"}, "ram": []}) == []

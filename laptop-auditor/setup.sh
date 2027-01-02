@@ -62,7 +62,7 @@ else
 fi
 # The text model is chosen at RUN time from the RAM of the machine being tested (audit.py).
 
-APT_PKGS=(dmidecode smartmontools nvme-cli stress-ng lm-sensors python3 python3-pip python3-tk python3-pil
+APT_PKGS=(dmidecode smartmontools nvme-cli stress-ng lm-sensors python3 python3-pip python3-tk python3-pil python3-pil.imagetk
   ethtool iperf3 f3 glmark2 vkmark nwipe upower xinput libinput-tools pciutils usbutils net-tools qrencode alsa-utils pulseaudio-utils ffmpeg memtester
   mesa-utils x11-xserver-utils rfkill binutils ntfs-3g mokutil fonts-noto-core fonts-dejavu-core curl zstd
   tesseract-ocr tesseract-ocr-eng)
@@ -88,14 +88,21 @@ step_apt() {
   apt_missing || { echo "sab apt packages pehle se maujood hain"; return 0; }
   if ls "$CACHE"/debs/*.deb >/dev/null 2>&1; then
     echo "USB cache se install ho raha hai (internet ki zaroorat nahi) ..."
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-download "$CACHE"/debs/*.deb >/dev/null 2>&1 ||
-      sudo DEBIAN_FRONTEND=noninteractive dpkg -i "$CACHE"/debs/*.deb >/dev/null 2>&1
+    # only packages that are not installed yet: cached files never upgrade util-linux, mount etc.
+    local f new=()
+    for f in "$CACHE"/debs/*.deb; do
+      dpkg -s "$(dpkg-deb -f "$f" Package)" >/dev/null 2>&1 || new+=("$f")
+    done
+    if [ "${#new[@]}" -gt 0 ]; then
+      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-download "${new[@]}" >/dev/null 2>&1 ||
+        sudo DEBIAN_FRONTEND=noninteractive dpkg -i "${new[@]}" >/dev/null 2>&1
+    fi
     # a partial cache must not leave apt broken for everything that follows
     sudo DEBIAN_FRONTEND=noninteractive apt-get --fix-broken install -y --no-download >/dev/null 2>&1
   fi
   apt_missing || return 0
   if internet_ok; then
-    sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" --fix-broken install -y
+    sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" --fix-broken install -y --no-upgrade
     sudo add-apt-repository -y universe >/dev/null 2>&1
     sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" update
     if ! sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y --no-upgrade "${APT_PKGS[@]}"; then

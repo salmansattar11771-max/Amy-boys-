@@ -36,10 +36,24 @@ def parse_ethtool(text):
     return status, "speed %s / max %s Mb/s%s" % (now or "?", top or "?", ", half duplex" if half else "")
 
 
+def hardware_notes(raw):
+    rows = [("SSD write speed", "na", "SKIPPED - read-safe mode: drive par kuch nahi likhte (sirf read speed)")]
+    wifi = raw.get("lspci_all", "")
+    has_bt = "Bluetooth" in raw.get("rfkill", "") or "Bluetooth" in raw.get("lsusb", "")
+    if re.search(r"9260|Thunder Peak|9x6x", wifi) and not has_bt:
+        blocked = "Hard blocked: yes" in raw.get("rfkill", "")
+        rows.append(("Bluetooth", "na", "nahi mila%s. Check: rfkill list, btusb driver, BIOS wireless switch, card"
+                     % (" (rfkill: HARD BLOCKED)" if blocked else "")))
+    return rows
+
+
 def nic_checks(root="/sys/class/net"):
     out = []
     for n in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         if n.startswith(("en", "eth")):
+            if not more.carrier(n, root):
+                out.append(("Ethernet " + n, "na", "Ethernet cable not plugged in (LAN cable laga kar test karein)"))
+                continue
             status, detail = parse_ethtool(cmd(["ethtool", n])[1])
             out.append(("Ethernet " + n, status, detail))
     return out or [("Ethernet", "na", "port nahi mila")]
@@ -223,7 +237,12 @@ def main(argv=None):
              batch2.computrace_row(pro.cmd(pro.sudo(["dmidecode", "-t", "11"]))[1], a.computrace or firmware.computrace_auto()),
              firmware.slot_row(pro.cmd(pro.sudo(["dmidecode", "-t", "slot"]))[1])]
     win_rows, history, install = winforensics.scan()
-    hours = batch1.hardware(audit_raw(a.folder))["storage"]["hours"]
+    raw = audit_raw(a.folder)
+    hours = batch1.hardware(raw)["storage"]["hours"]
+    unsafe = (audit.parse_all(raw).get("ssd") or {}).get("unsafe") if raw else None
+    win_rows = [winforensics.annotate(r, raw.get("os_minidumps"), unsafe) if r[0] == "Windows Black Box" else r
+                for r in win_rows]
+    rows += hardware_notes(raw)
     rows += win_rows + [reinstall.row(install, hours)]
     if a.vkmark:
         rows.append(batch2.vkmark_result(*pro.cmd(["vkmark"], 900)))

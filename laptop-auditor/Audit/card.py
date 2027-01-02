@@ -7,12 +7,12 @@ RISK = {"Low": ("خرید سکتے ہیں", (20, 130, 60)), "Medium": ("خرید
 def tiles(x):
     hw, hist = x.get("hardware") or {}, x.get("windows_history")
     soh, st = (hw.get("battery") or {}).get("soh_pct"), hw.get("storage") or {}
-    errors = None if not hist else sum(hist.get(k, 0) for k in ("hw_fatal", "disk_error", "bluescreen"))
+    errors = None if not hist else sum(hist.get(k, 0) for k in ("hw_fatal", "disk_error"))
     show = lambda v, f="%s": "معلوم نہیں" if v is None else f % v
     return [("بیٹری کی صحت", show(soh, "%s%%")),
             ("ڈرائیو کے گھنٹے", show(st.get("hours"))),
             ("ڈرائیو استعمال شدہ", show(st.get("pct_used"), "%s%%")),
-            ("ونڈوز کے سنگین ایرر", show(errors))]
+            ("ڈرائیو/ہارڈویئر ایرر", show(errors))]
 
 
 def draw(pdf, data, width, line):
@@ -39,5 +39,8 @@ def draw(pdf, data, width, line):
             pdf.set_xy(left, y + dy)
             pdf.cell(half, 16, text_, align="C")
     pdf.set_xy(pdf.l_margin, top + 96)
+    dumps, unsafe = data.get("crash_dumps") or 0, data.get("unsafe_shutdowns") or 0
+    if dumps or unsafe >= 20:
+        line("توجہ: کریش ڈمپ %d، اچانک بندش %d" % (dumps, unsafe), 13, "B", "C", 9, (190, 30, 30))
     line("ونڈوز دوبارہ انسٹال کرنے سے ڈرائیو کا اپنا ریکارڈ اور بیٹری کے سائیکل نہیں مٹتے۔", 12, "", "C", 10)
     pdf.set_fill_color(255, 255, 255)

@@ -292,7 +292,7 @@ def collect_raw(stress_secs=90, skip_net=False):
             raw["disk_read_mbps"] = val * (1000 if m.group(2) == "GB" else 1)
     # RAM test (needs memtester); size from free RAM, 1 pass
     raw["ramtest_mb"] = ramtest_mb(sh("cat /proc/meminfo"))
-    raw["ramtest"] = sh(SUDO + "memtester %dM 1" % raw["ramtest_mb"], timeout=1200)
+    raw["ramtest"] = sh(SUDO + "memtester %dM 1" % raw["ramtest_mb"], timeout=1200) if raw["ramtest_mb"] else ""
     # SMART short self-test: start now, read the result after the stress test
     if disk:
         sh("%ssmartctl -t short %s" % (SUDO, disk))
@@ -319,21 +319,35 @@ def collect_raw(stress_secs=90, skip_net=False):
 # ----------------------------------------------------------------------------
 # Parsers (pure functions: text in, numbers out - easy to unit test)
 # ----------------------------------------------------------------------------
+def cpu_eos(model):
+    """Intel ended servicing updates for these 7th gen Y/m chips on 31 Dec 2024 (intel.com spec pages)."""
+    return bool(re.search(r"i5-7Y54|i7-7Y75|m3-7Y32", model or ""))
+
+
 def ramtest_mb(meminfo):
     """Up to 1024 MB, always leaving 1.5 GB free so the live session survives; at least 128 MB."""
     m = re.search(r"MemAvailable:\s+(\d+)", meminfo or "")
-    return max(128, min(1024, int(m.group(1)) // 1024 - 1536)) if m else 128
+    if not m:
+        return 128
+    avail = int(m.group(1)) // 1024
+    return 0 if avail < 384 else max(128, min(1024, avail - 1536))   # 0 = too little free RAM, skip
 
 
-def buyer_notes(p):
+def buyer_notes(p, raw=None):
     """Things a buyer should know that are not faults."""
     notes, model = [], p["cpu"].get("model") or ""
     if any("LPDDR" in str(r.get("type", "")) + str(r.get("speed", "")) for r in p.get("ram") or []) \
-            or any("LPDDR" in str(v) for r in p.get("ram") or [] for v in r.values()):
+            or any("LPDDR" in str(v) for r in p.get("ram") or [] for v in r.values()) \
+            or "Row Of Chips" in (raw or {}).get("dmi_memory", ""):
         notes.append(("ram", "ریم بورڈ پر ٹانکی ہوئی ہے، بڑھائی نہیں جا سکتی"))
     m = re.search(r"i[3579]-(\d)\d{3}(?!\d)|i[3579]-7Y\d\d", model)
     if m and (m.group(1) is None or int(m.group(1)) < 8):
         notes.append(("cpu", "اس پروسیسر پر ونڈوز 11 باضابطہ طور پر نہیں چلتی"))
+    if cpu_eos(model):
+        notes.append(("cpu", "اس پروسیسر کی سیکیورٹی اپڈیٹس Intel نے 31 Dec 2024 کو ختم کر دیں"))
+    born = p.get("bios_date")
+    if born and today().year - born.year >= 4:
+        notes.append(("board", "بایوس %d سال پرانا ہے، بنانے والے کی سائٹ پر نیا ورژن دیکھیں" % (today().year - born.year)))
     return notes
 
 
@@ -777,8 +791,8 @@ def check_battery(p, manual):
     if h is None:
         return finding("battery", name, NA, "بیٹری ملی مگر صحت کا ڈیٹا نہیں نکلا")
     info = "ڈیزائن: %s Wh | موجودہ فل چارج: %s Wh | صحت: %s%% | سائیکلز: %s" % (
-        round(b["design_wh"], 1) if b["design_wh"] else "—",
-        round(b["full_wh"], 1) if b["full_wh"] else "—", h, cyc if cyc is not None else "—")
+        round(b["design_wh"], 2) if b["design_wh"] else "—",
+        round(b["full_wh"], 2) if b["full_wh"] else "—", h, cyc if cyc is not None else "—")
     short = "Battery %s%% health, %s cycles" % (h, cyc)
     bad, warn = [], []
     if h < 70 or (h < 80 and cyc is not None and cyc >= 300):
@@ -892,7 +906,7 @@ def check_ports(p, manual, raw):
         info_note = True    # a switch or airplane mode, not a fault
     bt = bool(re.search(r"bluetooth", raw.get("lsusb", "") + raw.get("rfkill", ""), re.I))
     info = "بلوٹوتھ: %s | USB اسپیڈز: %s | وائی فائی: %s | اسپیڈ ٹیسٹ: %s" % ("ہے" if bt else "نہیں ملا",
-        "، ".join("%dM" % s for s in speeds) or "—", wifi[0][:70] if wifi else "—",
+        ", ".join("%dM" % s for s in speeds) or "—", re.sub(r"\s*\[[0-9a-f]{4}:[0-9a-f]{4}\].*", "", wifi[0]) if wifi else "—",
         ("%s Mbps" % mbps) if mbps else "انٹرنیٹ نہیں تھا / ناپا نہیں")
     if probs:
         return finding("ports", name, WARN, "؛ ".join(probs) + "۔ " + info, "Ports/WiFi issue")
@@ -921,8 +935,10 @@ def check_thermal(p, manual, raw):
     if raw.get("mhz_after") and cpu.get("max_mhz") and raw["mhz_after"] < 0.55 * cpu["max_mhz"]:
         status = BAD if status == BAD else WARN
         probs.append("لوڈ پر CPU اسپیڈ گر گئی (%d MHz) - تھروٹلنگ" % raw["mhz_after"])
-    info = "پہلے: %s°C | بعد: %s°C | پنکھا: %s RPM | ٹیسٹ: %s سیکنڈ" % (
-        max(before) if before else "—", mx, max(p["fans_after"]) if p["fans_after"] else "—",
+    rpm = max(p["fans_after"]) if p["fans_after"] else 0
+    fan = "%d RPM" % rpm if rpm else ("Fanless / No RPM sensor" if fanless(cpu.get("model"), mx) else "0 RPM")
+    info = "پہلے: %s°C | بعد: %s°C | پنکھا: %s | ٹیسٹ: %s سیکنڈ" % (
+        max(before) if before else "—", mx, fan,
         raw.get("stress_secs", "—"))
     return finding("thermal", name, status, ("؛ ".join(probs) + "۔ " if probs else "") + info,
                    "Max temp %.0fC under load" % mx)
@@ -1025,8 +1041,12 @@ def check_mfgdate(p, manual):
     if days is not None:
         info += " | SSD چلنے کا وقت: %d دن مسلسل (روز 4-8 گھنٹے ہو تو %.1f سے %.1f سال)" % (
             days, hours / 8 / 365, hours / 4 / 365)
+    floor_year = cpu_launch_year(p["cpu"]["model"]) or (p["bios_date"].year if p["bios_date"] else None)
+    impossible = bool(hours and floor_year and hours > (today().year - floor_year + 1) * 8760)
     cy = manual.get("claimed_year")
     probs, hard = [], False
+    if impossible:
+        probs.append("SSD کے گھنٹے CPU/بایوس کی عمر سے زیادہ ہیں: ڈرائیو کسی اور مشین کی ہو سکتی ہے")
     floor = cpu_launch_year(p["cpu"]["model"])
     if floor:
         info += " | CPU %d میں لانچ ہوا" % floor
@@ -1326,7 +1346,7 @@ def evaluate(raw, manual=None, hw=None, mode=None):
             f.append(fx)
     f += check_hw(hw, mode)
     f += check_manual(manual, mode)
-    for key, note in buyer_notes(p):
+    for key, note in buyer_notes(p, raw):
         for x in f:
             if x["key"] == key:
                 x["detail"] += " | " + note

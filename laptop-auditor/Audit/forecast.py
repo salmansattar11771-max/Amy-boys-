@@ -18,8 +18,10 @@ def battery_cycles_left(soh, cycles, floor=70):
 
 def questions(x):
     names = {n for n, s, _ in x.get("rows", []) if s in ("warn", "bad")}
+    cable = any(s in ("warn", "bad") and (n.startswith("Ethernet") or (n == "Network errors" and ("[warn]" not in d or any(
+        p.startswith("en") and p.endswith("[warn]") for p in d.split("; "))))) for n, s, d in x.get("rows", []))
     out = ["کیا اصل چارجر ساتھ ہے؟ میرے سامنے لگا کر چارج ہوتا دکھائیں۔", "کتنے دن کی واپسی کی ضمانت دیں گے؟"]
-    if any(n.startswith(("Ethernet", "Network")) for n in names):
+    if cable:
         out.append("دوسری تار لگا کر انٹرنیٹ چلا کر دکھائیں۔")
     if "Company MDM" in names or "Domain join" in names:
         out.append("کمپنی کا لاک ہٹا ہونے کا ثبوت دکھائیں۔")

@@ -257,8 +257,8 @@ with open(sys.argv[1], "w", encoding="utf-8") as fh:
 PY
 
 # ---- Step 5: photo proof ----------------------------------------------------
-if [ "$AUTO" -eq 0 ]; then
 say "STEP 5/6: PHOTO PROOF (4 tasveerein)"
+if [ "$AUTO" -eq 0 ]; then
 echo "Phone se tasveer USB cable / Bluetooth / pendrive ke zariye is laptop par lein,"
 echo "ya Reports folder me seedha copy kar den: $REPORTS"
 bottom_label="Neeche ki (Bottom)"
@@ -279,6 +279,8 @@ for pair in "Front:Samne ki (Front)" "Back:Peeche ki (Back)" "Bottom:$bottom_lab
     warn "File nahi mili: $src"
   fi
 done
+else
+  warn "Step 5 skip hua (auto mode; Photos/ folder ki tasveerein khud uthayi jati hain)"
 fi
 
 # ---- Photos dropped into the Photos/ folder of the USB (from phone or PC) are picked up by name ----
