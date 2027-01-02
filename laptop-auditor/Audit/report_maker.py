@@ -240,6 +240,7 @@ def make_pdf(d, out_dir, photos_dir=None):
         if x.get("investigator"):
             line("AI tafteesh (mashwara, saboot nahi):\n" + x["investigator"], 12, "", "L", 7)
         import forecast
+        pdf.add_page()
         heading("سودا شیٹ: باقی عمر اور دکاندار سے سوال")
         for t in forecast.lines(x):
             line(t, 13, "B", "R", 8)

@@ -82,25 +82,25 @@ step_apt() {
   apt_missing || { echo "sab apt packages pehle se maujood hain"; return 0; }
   if ls "$CACHE"/debs/*.deb >/dev/null 2>&1; then
     echo "USB cache se install ho raha hai (internet ki zaroorat nahi) ..."
-    sudo apt-get install -y --no-download "$CACHE"/debs/*.deb >/dev/null 2>&1 ||
-      sudo dpkg -i "$CACHE"/debs/*.deb >/dev/null 2>&1
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-download "$CACHE"/debs/*.deb >/dev/null 2>&1 ||
+      sudo DEBIAN_FRONTEND=noninteractive dpkg -i "$CACHE"/debs/*.deb >/dev/null 2>&1
     # a partial cache must not leave apt broken for everything that follows
-    sudo apt-get --fix-broken install -y --no-download >/dev/null 2>&1
+    sudo DEBIAN_FRONTEND=noninteractive apt-get --fix-broken install -y --no-download >/dev/null 2>&1
   fi
   apt_missing || return 0
   if internet_ok; then
-    sudo apt-get "${APT_OPTS[@]}" --fix-broken install -y
+    sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" --fix-broken install -y
     sudo add-apt-repository -y universe >/dev/null 2>&1
-    sudo apt-get "${APT_OPTS[@]}" update
-    if ! sudo apt-get "${APT_OPTS[@]}" install -y "${APT_PKGS[@]}"; then
+    sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" update
+    if ! sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y "${APT_PKGS[@]}"; then
       warn "Kuch package ek sath nahi lage: alag alag try ho rahe hain"
       local p
       for p in "${APT_PKGS[@]}"; do
-        dpkg -s "$p" >/dev/null 2>&1 || sudo apt-get "${APT_OPTS[@]}" install -y "$p" || warn "  nahi mila: $p"
+        dpkg -s "$p" >/dev/null 2>&1 || sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y "$p" || warn "  nahi mila: $p"
       done
     fi
     sudo cp -n /var/cache/apt/archives/*.deb "$CACHE/debs/" 2>/dev/null
-    sudo apt-get clean # live disk is RAM: free it (the .deb files are saved on the USB)
+    sudo DEBIAN_FRONTEND=noninteractive apt-get clean # live disk is RAM: free it (the .deb files are saved on the USB)
   else
     warn "Internet nahi hai aur USB cache poora nahi: pehle internet ke sath setup.sh chalayen."
   fi
@@ -117,7 +117,7 @@ step_pip() {
   if internet_ok; then
     sudo pip3 install -q "${PIP_OPTS[@]}" --prefer-binary "${PY_WHEELS[@]}" || {
       warn "Wheel nahi mili: compiler laga kar source se bana raha hoon ..."
-      sudo apt-get "${APT_OPTS[@]}" install -y build-essential python3-dev >/dev/null 2>&1
+      sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y build-essential python3-dev >/dev/null 2>&1
       sudo pip3 install -q "${PIP_OPTS[@]}" "${PY_WHEELS[@]}"
     }
     # keep ready-made wheels on the USB: the next boot needs neither internet nor a compiler
@@ -138,7 +138,7 @@ step_sensors() {
 # ---- 4. Ollama on the USB --------------------------------------------------------
 download_resumable() { # url file : resumes after every break, 15 tries, no overall time limit
   local i
-  command -v curl >/dev/null 2>&1 || sudo apt-get install -y curl >/dev/null 2>&1
+  command -v curl >/dev/null 2>&1 || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y curl >/dev/null 2>&1
   for i in $(seq 1 15); do
     if curl -fL -C - --connect-timeout 60 --retry 10 --retry-delay 5 --retry-all-errors --progress-bar -o "$2" "$1"; then
       return 0

@@ -110,3 +110,6 @@ Apni `Jameel Noori Nastaleeq.ttf` (aur `...Kasheeda.ttf`) `Audit/fonts/` me rakh
 - `bash build_gpu_burn.sh` (sirf NVIDIA + CUDA)
 - `bash setup_chipsec.sh --i-understand-it-can-hang`
 - `python3 iso_tools/shredos_brand.py <USB> --technician NAAM`
+
+## Manual + Auto
+- `bash manual.sh`: click wale PASS/FAIL test (alag report), phir auto audit aur uska nateeja window me.

@@ -6,7 +6,7 @@ import audit
 import pro
 
 ADVICE = {"High": "AVOID (Risky / Masla Hai)", "Medium": "NEGOTIATE (Price Kam Karwayein)", "Low": "BUY (Theek Hai)"}
-ADVISORY = ("Ethernet", "Network errors", "Firmware security", "TPM", "USB")    # settings or cabling
+ADVISORY = ("Ethernet", "Network errors", "Firmware security", "fwupd", "TPM", "USB")    # settings or cabling
 MANUAL = "Khud check karein: keyboard, dead pixel, body/hinge, awaz"
 
 

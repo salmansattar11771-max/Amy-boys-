@@ -34,7 +34,7 @@ def nvme_status(results):
     if not smart:
         return "na", "smart-log parha nahi ja saka"
     bad = smart["critical_warning"] or smart["media_errors"] or (test or {}).get("failed")
-    warn = errors or smart["percent_used"] >= 90
+    warn = smart["percent_used"] >= 90      # old log entries with no media errors are only listed
     detail = "%s fw %s: media %d, error log %s, self-test fail %s, used %d%%" % (
         ident.get("model", "?"), ident.get("firmware", "?"), smart["media_errors"],
         "?" if errors is None else errors, (test or {}).get("failed", "?"), smart["percent_used"])
@@ -71,7 +71,7 @@ def capture(folder, name, args, outfile, judge, timeout=300):
 def j_fwupd(t):
     d = parsers.fwupd(t)
     return d and ("warn" if d["failed"] or d["warnings"] or d["hsi"] == 0 else "ok",
-                  "HSI:%s, %d/%d check fail: %s" % (d["hsi"], len(d["failed"]), d["total"], ", ".join(d["failed"][:4])))
+                  "HSI %s, %d/%d check fail: %s" % ("maloom nahi" if d["hsi"] is None else d["hsi"], len(d["failed"]), d["total"], ", ".join(d["failed"][:4])))
 
 
 def j_edid(t, lookup=offline_db.lookup_edid):
@@ -86,7 +86,7 @@ def j_edid(t, lookup=offline_db.lookup_edid):
 
 def j_gpu(t):
     d = parsers.intel_gpu_top(t)
-    return d and ("ok", "%d samples, max busy %.0f%%, max %.0f MHz" % (d["samples"], d["max_busy"], d["max_mhz"]))
+    return d and ("ok", "%d samples, max busy %.0f%%" % (d["samples"], d["max_busy"]) + (", max %.0f MHz" % d["max_mhz"] if d["max_mhz"] >= 50 else ""))
 
 
 def j_lact(t):
