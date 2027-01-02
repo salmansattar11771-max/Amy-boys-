@@ -8,6 +8,11 @@ from bidi_fix import isolate
 KEYS = [t[0] for t in m.tests_for("laptop")]
 
 
+@pytest.fixture(autouse=True)
+def same_ports_on_every_machine(monkeypatch):
+    monkeypatch.setattr(m, "absent_ports", lambda root="/": [])      # CI runners have no HDMI
+
+
 def answers(values):
     it = iter(values)
     return lambda _prompt: next(it)
