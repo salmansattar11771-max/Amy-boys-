@@ -71,7 +71,7 @@ def row(s):
         status = "warn"
     else:
         status = "ok" if s["complete"] else "na"
-    text = found or "log me hardware error nahi mila"
+    text = found or "WHEA/disk error nahi mila (crash dumps aur unsafe shutdowns alag gine jate hain)"
     if s["first"]:
         text += " (%s se %s)" % (s["first"], s["last"])
     if not s["complete"]:

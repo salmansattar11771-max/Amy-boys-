@@ -22,6 +22,9 @@ import tempfile
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bidi_fix import isolate  # noqa: E402
+
 PHOTO_NAMES = [("Photo_Front.jpg", "سامنے کی تصویر"), ("Photo_Back.jpg", "پیچھے کی تصویر"),
                ("Photo_Bottom.jpg", "نیچے / اندرونی حصے کی تصویر"), ("Photo_Serial.jpg", "سیریل اسٹیکر کی تصویر")]
 
@@ -35,8 +38,8 @@ LATIN_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 LATIN_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 COLORS = {"ok": (198, 239, 206), "warn": (255, 235, 156), "bad": (255, 199, 206), "na": (230, 230, 230)}
-VERDICT_COLOR = {"YES": (0, 128, 0), "NO": (192, 0, 0), "NA": (120, 120, 120)}
-VERDICT_EN = {"YES": "BUY (check the warnings first)", "NO": "DO NOT BUY", "NA": "UNDECIDED (not enough data)"}
+VERDICT_COLOR = {"YES": (0, 128, 0), "NO": (192, 0, 0), "NA": (120, 120, 120), "NEG": (200, 130, 0)}
+VERDICT_EN = {"YES": "BUY (check the warnings first)", "NO": "DO NOT BUY", "NA": "UNDECIDED (not enough data)", "NEG": "NEGOTIATE (price cut)"}
 
 
 def first_existing(paths):
@@ -82,6 +85,9 @@ def make_qr(payload, path):
 
 
 class UrduPDF(FPDF):
+    def normalize_text(self, text):
+        return isolate(super().normalize_text(text))
+
     def footer(self):
         self.set_y(-12)
         self.set_font("Urdu", size=8)

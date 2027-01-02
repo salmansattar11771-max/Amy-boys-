@@ -17,10 +17,15 @@ set -u
 # --auto : no questions at all. Only what the software can read by itself (serials, SSD, battery,
 # CPU, RAM, heat, BIOS, display, charger ...). Physical checks and claims are left out of the score.
 AUTO=0
+CHECKS=0
+MANUAL_FLAG=()
 EXTRA=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --auto | -a) AUTO=1 ;;
+    --checks) CHECKS=1 ;;
+    --cli-manual) CHECKS=1 MANUAL_FLAG=(--cli) ;;
+    --skip-manual | --non-interactive | --no-interactive) AUTO=1 CHECKS=0 ;;
     --ram-deep) EXTRA+=(--ram-deep) ;;
     --gpu) EXTRA+=(--gpu) ;;
     --vram) EXTRA+=(--vram) ;;
@@ -97,6 +102,7 @@ need_setup() {
     command -v "$t" >/dev/null 2>&1 || return 0
   done
   python3 -c "import fpdf, uharfbuzz, qrcode, PIL, Evtx, Registry" >/dev/null 2>&1 || return 0
+  if [ "$CHECKS" -eq 1 ]; then python3 -c "import tkinter" >/dev/null 2>&1 || return 0; fi
   return 1
 }
 if need_setup; then
@@ -312,6 +318,12 @@ python3 "$AUDIT/audit.py" --out "$REPORTS" --manual "$WORK/manual.json" --mode "
   exit 1
 }
 python3 "$AUDIT/extras.py" "$REPORTS" "${EXTRA[@]}" || warn "izafi checks nahi chale"
+if [ "$AUTO" -eq 1 ]; then
+  say "MANUAL TEST (auto test khatam ho chuke)"
+  [ "$CHECKS" -eq 1 ] || MANUAL_FLAG=(--skip)
+  python3 "$AUDIT/manual_gui.py" --folder "$REPORTS" --mode "$mode" "${MANUAL_FLAG[@]}" || warn "manual test poora nahi hua"
+  python3 "$AUDIT/extras.py" "$REPORTS" --merge-manual || { warn "manual nateeja jod nahi saka: PDF nahi banegi"; exit 1; }
+fi
 python3 "$AUDIT/report_maker.py" --report "$REPORTS/report.json" --out "$REPORTS" --photos "$REPORTS" || {
   warn "PDF nahi ban saka (fonts: sudo apt install fonts-noto-core)"
   exit 1

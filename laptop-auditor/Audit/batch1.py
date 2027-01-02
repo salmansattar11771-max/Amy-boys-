@@ -122,17 +122,80 @@ def verify_payload(text, pub):
                                 "-sigfile", sig], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
 
 
+def load_manual(folder):
+    try:
+        with open(os.path.join(folder, "manual_checks.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def unify(report, raw, rows, checks):
+    """ONE decision from automatic results + manual checks. Safe to run again on the same report."""
+    auto = report.setdefault("auto", {k: report.get(k) for k in ("score", "verdict", "reason", "coverage", "value_lines")})
+    level, why = risk(dict(report, score=auto["score"], verdict=auto["verdict"]), raw, rows)
+    n = ["Low", "Medium", "High"].index(level)
+    items = (checks or {}).get("items") or {}
+    fails = [i for i in items.values() if i["status"] == "FAIL"]
+    major = [i for i in fails if i.get("major")]
+    done = sum(i["status"] in ("PASS", "FAIL") for i in items.values())
+    incomplete = checks is not None and done < len(items)
+    if fails:
+        n = max(n, 2 if major else 1)
+        why = [x for x in why if x != "koi khaas masla nahi mila"] + ["manual FAIL: " + i["name"] for i in fails]
+    level = ["Low", "Medium", "High"][n]
+    if auto["verdict"] == "NA":
+        verdict = "NO" if major else "NA"
+    else:
+        verdict = ("YES", "NEG", "NO")[n]
+    score = auto["score"]
+    if score is not None and fails:
+        score = max(0, min(score - 25 * len(major) - 8 * (len(fails) - len(major)), 64 if major else 89))
+    notes = [x for x in why if x != "koi khaas masla nahi mila"]
+    reason = auto["reason"] if verdict == auto["verdict"] and not fails else "; ".join(notes) or auto["reason"]
+    text = audit.VERDICT_TEXT[verdict]
+    if incomplete:
+        text += " - manual test ADHURA"
+        reason += " | WARNING: manual test %d/%d hua, baqi NOT_TESTED" % (done, len(items))
+    findings = [f for f in report.get("findings", []) if not f["key"].startswith("m_")
+                and not (checks is not None and f["key"].startswith("q") and f["status"] == "na")]
+    for key, i in items.items():
+        st = {"PASS": "ok", "FAIL": "bad" if i.get("major") else "warn"}.get(i["status"], "na")
+        findings.append({"key": "m_" + key, "purza": "Manual: " + i["name"], "status": st, "weight": 0,
+                         "detail": i["status"] + (": " + i["note"] if i.get("note") else ""),
+                         "short": "Manual %s %s" % (i["name"], i["status"]), "status_label": audit.STATUS_LABEL[st],
+                         "status_plain": audit.STATUS_PLAIN[st], "risk": audit.RISK_LABEL[st]})
+    lines = list(auto["value_lines"] or [])
+    if fails:
+        lines.append("Manual kharabi: qeemat kam az kam %d%% kam karwayein%s" % (
+            min(50, 15 * len(major) + 5 * (len(fails) - len(major))), " (behtar hai na khareedein)" if major else ""))
+    coverage = auto["coverage"]
+    if checks is not None and coverage is not None and items:
+        coverage = round(coverage * (0.7 + 0.3 * done / len(items)))
+    report.update(score=score, verdict=verdict, verdict_text=text, reason=reason, findings=findings,
+                  value_lines=lines, coverage=coverage, manual_complete=checks is not None and not incomplete)
+    if checks is not None:
+        report["manual_lines"] = ["%s: %s%s" % (i["name"], i["status"], " (%s)" % i["note"] if i.get("note") else "")
+                                  for i in items.values()]
+    hidden = ["%s: %s" % (f["purza"], f["detail"]) for f in findings
+              if f["status"] in ("warn", "bad") and not f["key"].startswith("q")]
+    if hidden:
+        report["hidden"] = hidden
+    return level, why or ["koi khaas masla nahi mila"]
+
+
 def apply(folder, rows, keydir, use_ai=True):
     """Adds the new sections to report.json so report_maker can put them in the PDF."""
     with open(os.path.join(folder, "report.json"), encoding="utf-8") as fh:
         report = json.load(fh)
     with open(os.path.join(folder, "Raw_Data.json"), encoding="utf-8") as fh:
         raw = json.load(fh)
-    level, why = risk(report, raw, rows)
+    checks = load_manual(folder)
+    level, why = unify(report, raw, rows, checks)
     hw = hardware(raw)
     meta = report.get("meta", {})
     core = {"serial": meta.get("serial"), "model": meta.get("model"), "date": meta.get("date"),
-            "score": report.get("score"), "risk": level, "soh": hw["battery"]["soh_pct"],
+            "score": report.get("score"), "verdict": report.get("verdict"), "risk": level, "soh": hw["battery"]["soh_pct"],
             "sha256": (report.get("raw_sha256") or "")[:32]}
     payload = signed_payload(core, keydir)
     qr = None
@@ -146,7 +209,8 @@ def apply(folder, rows, keydir, use_ai=True):
         with open(os.path.join(keydir, "shop_public.pem"), "rb") as fh:
             core["key_fingerprint"] = hashlib.sha256(fh.read()).hexdigest()[:16]
     text = ai_text(level, why) if use_ai else None
-    report["extras"] = {"rows": rows, "risk": level, "reasons": why, "advice": ADVICE[level], "manual": MANUAL,
+    report["extras"] = {"rows": rows, "risk": level, "reasons": why, "advice": "DATA KAM: faisla nahi" if report.get("verdict") == "NA" else ADVICE[level],
+                        "manual": MANUAL if not checks else "Manual: %(done)d/%(total)d | PASS: %(pass)d | FAIL: %(fail)d | NOT_TESTED/SKIP: %(skipped)d" % checks["counts"],
                         "ai": text, "hardware": hw, "signed_qr": bool(qr), "fingerprint": core.get("key_fingerprint")}
     with open(os.path.join(folder, "report.json"), "w", encoding="utf-8") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=2)

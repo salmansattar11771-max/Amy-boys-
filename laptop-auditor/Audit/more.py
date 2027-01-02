@@ -12,12 +12,31 @@ def net_errors(stats, journal=""):
     return ("Network errors", "warn" if bad > 100 or flaps > 3 else "ok", "errors %d, link drop %d" % (bad, flaps))
 
 
+def carrier(name, root="/sys/class/net"):
+    try:
+        with open(os.path.join(root, name, "carrier")) as fh:
+            return fh.read().strip() == "1"
+    except OSError:
+        return False
+
+
+def net_by_interface(stats, journal=""):
+    """stats = {interface: (ethtool -S text, carrier)}. Names the interface that had the errors / link drops."""
+    status, parts = "ok", []
+    for name, (text, up) in stats.items():
+        own = "\n".join(l for l in journal.splitlines() if re.search(r"\b%s\b" % re.escape(name), l))
+        _, st, detail = net_errors(text, own)
+        status = "warn" if st == "warn" else status
+        parts.append("%s: %s%s" % (name, detail, "" if up else " (cable/link nahi)"))
+    return ("Network errors", status if parts else "ok", "; ".join(parts) or "interface nahi mila")
+
+
 def ports():
-    rows, stats = [], ""
-    for n in os.listdir("/sys/class/net") if os.path.isdir("/sys/class/net") else []:
+    rows, stats = [], {}
+    for n in sorted(os.listdir("/sys/class/net")) if os.path.isdir("/sys/class/net") else []:
         if n.startswith(("en", "eth", "wl")):
-            stats += pro.cmd(["ethtool", "-S", n])[1]
-    rows.append(net_errors(stats, pro.cmd(["journalctl", "-k", "-b", "--no-pager"])[1]))
+            stats[n] = (pro.cmd(["ethtool", "-S", n])[1], carrier(n))
+    rows.append(net_by_interface(stats, pro.cmd(["journalctl", "-k", "-b", "--no-pager"])[1]))
     usb = pro.cmd(["lsusb", "-t"])[1]
     speeds = sorted({int(x) for x in re.findall(r"(\d+)M\b", usb)})
     rows.append(("USB speeds", "ok" if speeds else "na", ", ".join("%dM" % s for s in speeds) or "data nahi"))

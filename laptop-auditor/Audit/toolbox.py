@@ -86,7 +86,7 @@ def j_edid(t, lookup=offline_db.lookup_edid):
 
 def j_gpu(t):
     d = parsers.intel_gpu_top(t)
-    return d and ("ok", "%d samples, max busy %.0f%%" % (d["samples"], d["max_busy"]) + (", max %.0f MHz" % d["max_mhz"] if d["max_mhz"] >= 50 else ""))
+    return d and ("ok", "%d samples, max busy %.0f%%" % (d["samples"], d["max_busy"]) + (", max %.0f MHz" % d["max_mhz"] if d["max_mhz"] >= 50 else ", MHz reading ghalat/namumkin (ignore)"))
 
 
 def j_lact(t):
@@ -156,7 +156,7 @@ def thermal_timeline(folder, count=15, gap=2.0):
         return ("Thermal timeline", "na", "s-tui nahi mila ya sensor data nahi")
     if not os.path.exists(os.path.join(folder, "soak.csv")):
         batch2.save_soak(samples, folder)
-    return ("Thermal timeline", "warn" if s["throttled_samples"] else "ok", "max %.0f C, %.2f-%.2f GHz, throttle samples %d" % (
+    return ("Thermal timeline", "warn" if s["throttled_samples"] else "ok", "IDLE / NO_LOAD (stress proof nahi): max %.0f C, %.2f-%.2f GHz, throttle samples %d" % (
         s["max_temp"], s["min_ghz"], s["max_ghz"], s["throttled_samples"]))
 
 

@@ -24,10 +24,12 @@ mkdir -p "$AUDIT" "$BASE/Reports" "$BASE/Photos" "$CACHE/debs" "$CACHE/wheels" "
 
 LITE=0
 NO_MODELS=0
+FULL=0
 VERIFY_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --lite) LITE=1 ;;
+    --full) FULL=1 ;;
     --no-models) NO_MODELS=1 ;;
     --verify) VERIFY_ONLY=1 ;;
   esac
@@ -43,6 +45,10 @@ internet_ok() {
   wget -q --spider --timeout=15 http://archive.ubuntu.com 2>/dev/null && return 0
   python3 -c "import urllib.request; urllib.request.urlopen('http://archive.ubuntu.com', timeout=15)" >/dev/null 2>&1
 }
+
+# 8 GB class machines cannot run the 8b model: choose the small set unless --full is given
+ram_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+if [ "$FULL" -eq 0 ] && [ "${ram_kb:-0}" -lt 12000000 ]; then LITE=1; fi
 
 # ---- what to install -----------------------------------------------------------
 if [ "$LITE" -eq 1 ]; then
@@ -92,7 +98,7 @@ step_apt() {
     sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" --fix-broken install -y
     sudo add-apt-repository -y universe >/dev/null 2>&1
     sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" update
-    if ! sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y "${APT_PKGS[@]}"; then
+    if ! sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y --no-upgrade "${APT_PKGS[@]}"; then
       warn "Kuch package ek sath nahi lage: alag alag try ho rahe hain"
       local p
       for p in "${APT_PKGS[@]}"; do

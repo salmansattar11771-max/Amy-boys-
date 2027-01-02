@@ -290,8 +290,9 @@ def collect_raw(stress_secs=90, skip_net=False):
         if m:
             val = float(m.group(1).replace(",", "."))
             raw["disk_read_mbps"] = val * (1000 if m.group(2) == "GB" else 1)
-    # RAM test (needs memtester); 128 MB, 1 pass
-    raw["ramtest"] = sh(SUDO + "memtester 128M 1", timeout=300)
+    # RAM test (needs memtester); size from free RAM, 1 pass
+    raw["ramtest_mb"] = ramtest_mb(sh("cat /proc/meminfo"))
+    raw["ramtest"] = sh(SUDO + "memtester %dM 1" % raw["ramtest_mb"], timeout=1200)
     # SMART short self-test: start now, read the result after the stress test
     if disk:
         sh("%ssmartctl -t short %s" % (SUDO, disk))
@@ -318,6 +319,24 @@ def collect_raw(stress_secs=90, skip_net=False):
 # ----------------------------------------------------------------------------
 # Parsers (pure functions: text in, numbers out - easy to unit test)
 # ----------------------------------------------------------------------------
+def ramtest_mb(meminfo):
+    """Up to 1024 MB, always leaving 1.5 GB free so the live session survives; at least 128 MB."""
+    m = re.search(r"MemAvailable:\s+(\d+)", meminfo or "")
+    return max(128, min(1024, int(m.group(1)) // 1024 - 1536)) if m else 128
+
+
+def buyer_notes(p):
+    """Things a buyer should know that are not faults."""
+    notes, model = [], p["cpu"].get("model") or ""
+    if any("LPDDR" in str(r.get("type", "")) + str(r.get("speed", "")) for r in p.get("ram") or []) \
+            or any("LPDDR" in str(v) for r in p.get("ram") or [] for v in r.values()):
+        notes.append(("ram", "ریم بورڈ پر ٹانکی ہوئی ہے، بڑھائی نہیں جا سکتی"))
+    m = re.search(r"i[3579]-(\d)\d{3}(?!\d)|i[3579]-7Y\d\d", model)
+    if m and (m.group(1) is None or int(m.group(1)) < 8):
+        notes.append(("cpu", "اس پروسیسر پر ونڈوز 11 باضابطہ طور پر نہیں چلتی"))
+    return notes
+
+
 def kv(text):
     """'Key: Value' lines -> dict (first occurrence wins)."""
     out = {}
@@ -1001,10 +1020,11 @@ def check_mfgdate(p, manual):
         return finding("mfgdate", name, NA, "کسی پرزے کی تاریخ نہیں ملی")
     oldest = min(years.values())
     hours = p["ssd"]["hours"]
-    use_years = round(hours / 8760.0, 1) if hours else None
+    days = round(hours / 24) if hours else None
     info = "تاریخیں: %s" % "، ".join("%s %d" % kv_ for kv_ in years.items())
-    if use_years is not None:
-        info += " | SSD کے مطابق کم از کم استعمال: %s سال" % use_years
+    if days is not None:
+        info += " | SSD چلنے کا وقت: %d دن مسلسل (روز 4-8 گھنٹے ہو تو %.1f سے %.1f سال)" % (
+            days, hours / 8 / 365, hours / 4 / 365)
     cy = manual.get("claimed_year")
     probs, hard = [], False
     floor = cpu_launch_year(p["cpu"]["model"])
@@ -1113,7 +1133,7 @@ def check_ramtest(raw):
     if "FAILURE" in out.upper():
         return finding("ramtest", name, BAD, "RAM ٹیسٹ میں ایرر ملا، RAM خراب ہے", "RAM test FAILED")
     if "Done" in out or "ok" in out:
-        return finding("ramtest", name, OK, "128 MB کا 1 پاس مکمل، کوئی ایرر نہیں", "RAM test pass")
+        return finding("ramtest", name, OK, "%d MB کا 1 پاس مکمل، کوئی ایرر نہیں" % (raw.get("ramtest_mb") or 128), "RAM test pass")
     return finding("ramtest", name, NA, "ٹیسٹ کا نتیجہ واضح نہیں")
 
 
@@ -1306,6 +1326,10 @@ def evaluate(raw, manual=None, hw=None, mode=None):
             f.append(fx)
     f += check_hw(hw, mode)
     f += check_manual(manual, mode)
+    for key, note in buyer_notes(p):
+        for x in f:
+            if x["key"] == key:
+                x["detail"] += " | " + note
     aio = "all in one" in parse_chassis(raw.get("dmi_chassis", "")).lower()
     f = [x for x in f if x["key"] not in INAPPLICABLE[mode]
          and not (mode == "desktop" and x["key"] == "display" and not aio)]
@@ -1338,7 +1362,8 @@ def evaluate(raw, manual=None, hw=None, mode=None):
 
 
 VERDICT_TEXT = {"YES": "خریدیں (KHAREEDEN)", "NO": "ہرگز نہ خریدیں (HARGIZ NA KHAREEDEN)",
-                "NA": "فیصلہ نہیں ہو سکتا (DATA KAM)"}
+                "NA": "فیصلہ نہیں ہو سکتا (DATA KAM)",
+                "NEG": "قیمت کم کروائیں (NEGOTIATE)"}
 
 
 MANUAL_CUTS = {

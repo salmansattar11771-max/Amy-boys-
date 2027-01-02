@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Extra read-only checks after the main audit: network, firmware, RAM, compare, signature."""
-import argparse, json, os, re, shutil, subprocess, sys
+import argparse, csv, json, os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -130,6 +130,44 @@ def audit_raw(folder):
         return {}
 
 
+def merge_manual(folder, keydir=os.path.join(HERE, "keys")):
+    """Fold manual_checks.json into report, passport, QR, Markdown, Extras.md and history (before the PDF)."""
+    path = os.path.join(folder, "report.json")
+    with open(path, encoding="utf-8") as fh:
+        old = json.load(fh)["extras"]
+    batch1.apply(folder, old["rows"], keydir, use_ai=False)
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    data["extras"].update({k: old[k] for k in ("windows_history", "disks", "urdu", "investigator", "ai") if k in old})
+    if old.get("urdu"):
+        data["extras"]["urdu"] = batch2.ADVICE_UR[data["extras"]["risk"]]
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+    p_path = os.path.join(folder, "passport.json")
+    with open(p_path, encoding="utf-8") as fh:
+        passport = json.load(fh)
+    passport["hardware"]["disks"] = old.get("disks")
+    passport["windows_history"] = old.get("windows_history")
+    with open(p_path, "w", encoding="utf-8") as fh:
+        json.dump(passport, fh, ensure_ascii=False, indent=1)
+    with open(os.path.join(folder, "Hardware_Report_Ultra.md"), "w", encoding="utf-8") as fh:
+        fh.write(audit.render_markdown(data))
+    with open(os.path.join(folder, "Extras.md"), "a", encoding="utf-8") as fh:
+        fh.write("\n## Final faisla (auto + manual)\n\n%s | score %s | risk %s\n%s\n" % (
+            data["verdict_text"], data["score"], data["extras"]["risk"], data["extras"]["manual"]))
+    history = os.path.join(os.path.dirname(os.path.abspath(folder)), "history.csv")
+    if os.path.exists(history):
+        with open(history, encoding="utf-8", newline="") as fh:
+            table = list(csv.reader(fh))
+        for row in table[1:]:
+            if len(row) >= 8 and row[7] == os.path.abspath(folder):
+                row[5], row[6] = "" if data["score"] is None else data["score"], data["verdict"]
+        with open(history, "w", encoding="utf-8", newline="") as fh:
+            csv.writer(fh).writerows(table)
+    pro.dashboard(os.path.dirname(os.path.abspath(folder)))
+    return data
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Extra checks. --soak is in MINUTES (1-60).")
     ap.add_argument("folder", nargs="?", help="report folder")
@@ -149,6 +187,7 @@ def main(argv=None):
     ap.add_argument("--bench", action="store_true")
     ap.add_argument("--bios-dump", metavar="FILE")
     ap.add_argument("--unsafe-firmware-audit", action="store_true", help="chipsec; can hang the machine")
+    ap.add_argument("--merge-manual", action="store_true")
     ap.add_argument("--finalize", action="store_true", help="sign report + PDF")
     ap.add_argument("--erase", metavar="/dev/sdX")
     ap.add_argument("--fake-check", metavar="/dev/sdX")
@@ -165,6 +204,9 @@ def main(argv=None):
         return pro.fake_check(a.fake_check)
     if not a.folder:
         ap.error("report folder dein")
+    if a.merge_manual:
+        print("Final: %s" % merge_manual(a.folder)["verdict_text"])
+        return 0
     if a.finalize:
         print("Signature: %s" % ("lag gayi" if sign(a.folder, os.path.join(HERE, "keys")) else "nahi lag saki"))
         return 0
