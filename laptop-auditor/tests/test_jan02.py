@@ -33,7 +33,7 @@ def test_real_intel_gpu_output_is_saved_as_valid_json():
         json.loads(raw)                                   # the real file had no closing bracket
     assert len(json.loads(toolbox.json_array(raw))) == 5
     status, detail = toolbox.j_gpu(raw)
-    assert "MHz reading ghalat" in detail                 # the tool itself reports 0.97 MHz
+    assert "IDLE / NO_LOAD" in detail and "MHz reading ghalat" in detail                 # the tool itself reports 0.97 MHz
 
 
 def test_real_nvme_error_count_and_self_tests():

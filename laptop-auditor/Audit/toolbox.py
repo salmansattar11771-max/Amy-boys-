@@ -130,7 +130,7 @@ def j_edid(t, lookup=offline_db.lookup_edid):
 
 def j_gpu(t):
     d = parsers.intel_gpu_top(t)
-    return d and ("ok", "%d samples, max busy %.0f%%" % (d["samples"], d["max_busy"]) + (", max %.0f MHz" % d["max_mhz"] if d["max_mhz"] >= 50 else ", MHz reading ghalat/namumkin (ignore)"))
+    return d and ("ok", "IDLE / NO_LOAD (load test nahi): %d samples, max busy %.0f%%" % (d["samples"], d["max_busy"]) + (", max %.0f MHz" % d["max_mhz"] if d["max_mhz"] >= 50 else ", MHz reading ghalat/namumkin (ignore)"))
 
 
 def j_lact(t):

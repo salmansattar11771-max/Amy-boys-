@@ -131,6 +131,8 @@ def test_all_artifacts_agree_and_sauda_sheet_renders(tmp_path, monkeypatch):
     assert data["verdict_text"] in (folder / "Extras.md").read_text()
     assert json.loads((folder / "passport.json").read_text())["risk"] == "High"
     assert list(csv.reader(open(tmp_path / "history.csv")))[1][6] == "NO"
+    assert "<td>NO</td><td>Fail</td>" in (tmp_path / "dashboard.html").read_text()
+    assert '"status": "Fail"' in (tmp_path / "fleet_dashboard.html").read_text()
     pdf = list(folder.glob("*.pdf"))
     assert len(pdf) == 1 and extras.verify(str(pdf[0]), str(folder / "shop_public.pem"))
     assert extras.verify(str(folder / "report.json"), str(folder / "shop_public.pem"))
