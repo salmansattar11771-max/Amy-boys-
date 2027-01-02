@@ -133,8 +133,14 @@ def dashboard(root):
         return False
     with open(history, encoding="utf-8") as fh:
         rows = list(csv.reader(fh))
-    body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % html.escape(c) for c in r[:7]) for r in rows[1:])
-    head = "".join("<th>%s</th>" % html.escape(c) for c in rows[0][:7]) if rows else ""
+    def cells(r, head=False):
+        r = r + [""] * (13 - len(r))
+        warn = "Warn" if head else {"NEG": "Warn", "NO": "Fail", "NA": "Warn"}.get(r[6]) or (
+            "Warn" if r[9] in ("Medium", "High") or r[10] not in ("", "COMPLETE") else "")
+        tag = "th" if head else "td"
+        return "".join("<%s>%s</%s>" % (tag, html.escape(c), tag) for c in r[:7] + [warn, r[8], r[10]])
+    body = "".join("<tr>%s</tr>" % cells(r) for r in rows[1:])
+    head = cells(rows[0][:8] + ["coverage_pct", "risk", "manual_status"], True) if rows else ""
     page = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Shop reports</title>"
             "<style>body{font-family:sans-serif}td,th{border:1px solid #999;padding:4px}table{border-collapse:collapse}</style>"
             "<input placeholder='serial / model search' oninput=\"for(const r of document.querySelectorAll('tbody tr'))"

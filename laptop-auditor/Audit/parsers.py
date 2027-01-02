@@ -20,7 +20,13 @@ def fwupd(text):
               if "success" not in (a.get("Flags") or []) and "missing-data" not in (a.get("Flags") or [])
               and "obsoleted" not in (a.get("Flags") or [])]
     hsi = re.search(r"HSI:(\d)(!?)", str(d.get("HostSecurityId", "")))
-    return {"hsi": int(hsi.group(1)) if hsi else None, "warnings": bool(hsi and hsi.group(2)),
+    level = int(hsi.group(1)) if hsi else None
+    if level is None:       # HSI is the last level at which every check passes
+        low = [a.get("HsiLevel") for a in attrs if a.get("HsiLevel") and "success" not in (a.get("Flags") or [])
+               and "missing-data" not in (a.get("Flags") or [])]
+        level = min(low) - 1 if low else None
+    unsupported = [str(a.get("Name")) for a in attrs if a.get("HsiResult") == "not-supported"]
+    return {"hsi": level, "unsupported": unsupported, "warnings": bool(hsi and hsi.group(2)),
             "failed": [str(f) for f in failed], "total": len(attrs)}
 
 

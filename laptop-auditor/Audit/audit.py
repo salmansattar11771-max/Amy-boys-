@@ -28,6 +28,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import safeio
 
 # ----------------------------------------------------------------------------
 # Constants
@@ -38,8 +39,8 @@ PRODUCT_EN = BRAND_EN + " Forensic Auditor Pro"
 
 OK, WARN, BAD, NA = "ok", "warn", "bad", "na"
 
-STATUS_LABEL = {OK: "✅ اصلی", WARN: "⚠️ شک", BAD: "❌ جعلی / خراب", NA: "➖ ڈیٹا نہیں ملا"}
-STATUS_PLAIN = {OK: "اصلی", WARN: "شک", BAD: "جعلی / خراب", NA: "ڈیٹا نہیں ملا"}
+STATUS_LABEL = {OK: "✅ ٹھیک", WARN: "⚠️ شک", BAD: "❌ جعلی / خراب", NA: "➖ ڈیٹا نہیں ملا"}
+STATUS_PLAIN = {OK: "ٹھیک", WARN: "شک", BAD: "جعلی / خراب", NA: "ڈیٹا نہیں ملا"}
 RISK_LABEL = {OK: "کم", WARN: "درمیانہ", BAD: "زیادہ", NA: "—"}
 LOSS = {OK: 0.0, WARN: 0.5, BAD: 1.0}
 
@@ -273,7 +274,7 @@ def collect_raw(stress_secs=90, skip_net=False):
     raw["lspci_all"] = sh("lspci -nn")
     raw["rfkill"] = sh("rfkill list")
     raw["wifi_mbps"] = None if skip_net else speed_test(10)
-    raw["msdm_key"] = msdm_key()
+    raw["msdm_key"] = safeio.redact(msdm_key())
     wi = windows_info()
     raw["os_install_epoch"] = wi.get("install_epoch")
     raw["os_profiles"] = wi.get("profiles")
@@ -1142,7 +1143,7 @@ def check_prevdata(raw, manual):
         info += " | پچھلے مالک کا ڈیٹا موجود ہے (خریدنے کے بعد مکمل فارمیٹ کروائیں)"
     if probs:
         return finding("prevdata", name, WARN, "؛ ".join(probs) + "۔ " + info, "Old data / crash dumps")
-    return finding("prevdata", name, OK, info, "No old data")
+    return finding("prevdata", name, OK, info, "Old data present" if prof or dumps else "No old data")
 
 
 def check_ramtest(raw):
@@ -1696,7 +1697,7 @@ def run(args):
     with open(os.path.join(args.out, "report.json"), "w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, indent=2)
     with open(os.path.join(args.out, "Raw_Data.json"), "w", encoding="utf-8") as fh:
-        json.dump(raw, fh, ensure_ascii=False, indent=2, default=str)
+        fh.write(safeio.redact(json.dumps(raw, ensure_ascii=False, indent=2, default=str)))
     if args.history:
         new = not os.path.exists(args.history)
         with open(args.history, "a", encoding="utf-8", newline="") as fh:

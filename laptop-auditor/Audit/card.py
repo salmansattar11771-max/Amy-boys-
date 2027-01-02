@@ -27,8 +27,8 @@ def draw(pdf, data, width, line):
     pdf.cell(width, 30, text, align="C", fill=True, new_x="LMARGIN", new_y="NEXT")
     pdf.set_text_color(0, 0, 0)
     pdf.ln(6)
-    if data.get("manual_complete") is False:
-        line("خبردار: ہاتھ والا ٹیسٹ ادھورا ہے", 14, "B", "C", 9, (190, 30, 30))
+    if data.get("partial") or data.get("manual_complete") is False:
+        line("خبردار: جانچ ادھوری ہے", 14, "B", "C", 9, (190, 30, 30))
     half, top = (width - 6) / 2, pdf.get_y()
     for i, (label, value) in enumerate(tiles(x)):
         left, y = pdf.l_margin + (i % 2) * (half + 6), top + (i // 2) * 46

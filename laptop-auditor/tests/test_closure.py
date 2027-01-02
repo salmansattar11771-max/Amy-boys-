@@ -66,7 +66,7 @@ def test_live_usb_fwupd_fails_are_separated():
 def test_hsi_zero_same_in_both_paths(monkeypatch):
     monkeypatch.setattr(extras, "cmd", lambda *a, **k: (0, "Host Security ID: HSI:0! (v2.0)"))
     j = toolbox.j_fwupd(json.dumps({"HostSecurityId": "HSI:0!", "SecurityAttributes": []}))
-    assert "HSI:0" in extras.firmware_check()[2] and "HSI 0" in j[1] and "None" not in j[1]
+    assert "HSI:0" in extras.firmware_check()[2] and "HSI:0" in j[1] and "None" not in j[1]
 
 
 def test_setup_never_prompts_or_upgrades_from_cache():

@@ -326,6 +326,7 @@ if [ "$AUTO" -eq 1 ]; then
   python3 "$AUDIT/manual_gui.py" --folder "$REPORTS" --mode "$mode" "${MANUAL_FLAG[@]}" || warn "manual test poora nahi hua"
   python3 "$AUDIT/extras.py" "$REPORTS" --merge-manual || { warn "manual nateeja jod nahi saka: PDF nahi banegi"; exit 1; }
 fi
+trap sync EXIT   # flush reports to the USB stick: unflushed files show up as 0 bytes after unplugging
 python3 "$AUDIT/report_maker.py" --report "$REPORTS/report.json" --out "$REPORTS" --photos "$REPORTS" || {
   warn "PDF nahi ban saka (fonts: sudo apt install fonts-noto-core)"
   exit 1

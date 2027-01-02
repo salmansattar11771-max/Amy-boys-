@@ -116,7 +116,7 @@ def compare(old_raw, new_raw):
 
 
 def sign(folder, keydir):
-    """Ed25519 signature over report.json and the PDF(s), via openssl."""
+    """Ed25519 signature over report.json, passport.json and the PDF(s), via openssl."""
     if not shutil.which("openssl"):
         return False
     os.makedirs(keydir, exist_ok=True)
@@ -126,7 +126,7 @@ def sign(folder, keydir):
             return False
     cmd(["openssl", "pkey", "-in", key, "-pubout", "-out", pub])
     shutil.copy(pub, os.path.join(folder, "shop_public.pem"))
-    names = [n for n in os.listdir(folder) if n == "report.json" or n.endswith(".pdf")]
+    names = [n for n in os.listdir(folder) if n in ("report.json", "passport.json") or n.endswith(".pdf")]
     return bool(names) and all(cmd(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", key, "-in",
                    os.path.join(folder, n), "-out", os.path.join(folder, n + ".sig")])[0] == 0 for n in names)
 
@@ -153,6 +153,8 @@ def merge_manual(folder, keydir=os.path.join(HERE, "keys")):
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
     data["extras"].update({k: old[k] for k in ("windows_history", "disks", "urdu", "investigator", "ai") if k in old})
+    if data["extras"].get("signed_qr") is False:
+        print("WARNING: QR sign nahi hua")
     if old.get("urdu"):
         data["extras"]["urdu"] = batch2.ADVICE_UR[data["extras"]["risk"]]
     with open(path, "w", encoding="utf-8") as fh:
@@ -169,17 +171,39 @@ def merge_manual(folder, keydir=os.path.join(HERE, "keys")):
     with open(os.path.join(folder, "Extras.md"), "a", encoding="utf-8") as fh:
         fh.write("\n## Final faisla (auto + manual)\n\n%s | score %s | risk %s\n%s\n" % (
             data["verdict_text"], data["score"], data["extras"]["risk"], data["extras"]["manual"]))
-    history = os.path.join(os.path.dirname(os.path.abspath(folder)), "history.csv")
-    if os.path.exists(history):
-        with open(history, encoding="utf-8", newline="") as fh:
-            table = list(csv.reader(fh))
-        for row in table[1:]:
-            if len(row) >= 8 and row[7] == os.path.abspath(folder):
-                row[5], row[6] = "" if data["score"] is None else data["score"], data["verdict"]
-        with open(history, "w", encoding="utf-8", newline="") as fh:
-            csv.writer(fh).writerows(table)
-    pro.dashboard(os.path.dirname(os.path.abspath(folder)))
+    root = os.path.dirname(os.path.abspath(folder))
+    update_history(root, os.path.abspath(folder), data)
+    pro.dashboard(root)
+    batch2.fleet(root)
     return data
+
+
+RULESET = "2027.01"
+HISTORY_EXTRA = ["coverage_pct", "risk", "manual_status", "score_reason", "ruleset_version"]
+
+
+def update_history(root, folder, data):
+    """Adds the audit columns to history.csv (older rows stay empty) and says why a score changed."""
+    path = os.path.join(root, "history.csv")
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8", newline="") as fh:
+        table = list(csv.reader(fh))
+    width = 8 + len(HISTORY_EXTRA)
+    table = [row + [""] * (width - len(row)) for row in table]
+    table[0][8:] = HISTORY_EXTRA
+    for i, row in enumerate(table[1:], 1):
+        if row[7] != folder:
+            continue
+        before = next((r for r in reversed(table[1:i]) if r[4] == row[4]), None)
+        lost = ["%s:%s" % (f["key"], f["status"]) for f in data["findings"] if f["status"] in ("warn", "bad")]
+        why = "abhi kam number: " + (" ".join(lost) or "koi nahi")
+        if before:
+            why = "pichla score %s, ab %s; %s" % (before[5], data["score"], why)
+        row[5], row[6] = "" if data["score"] is None else data["score"], data["verdict"]
+        row[8:] = [data.get("coverage_pct"), data["extras"]["risk"], data.get("manual_status"), why, RULESET]
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        csv.writer(fh).writerows(table)
 
 
 def main(argv=None):

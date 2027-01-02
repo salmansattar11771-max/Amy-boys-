@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Storage list, audio/loopback, soak graph, GPU tools, wipe proof, firmware and company-lock parsers."""
-import csv, glob, json, os, re, shutil, subprocess, tempfile, time, urllib.request
+import csv
+import io
+import safeio, glob, json, os, re, shutil, subprocess, tempfile, time, urllib.request
 
 import pro
 
@@ -44,7 +46,7 @@ def loopback_row():
     return ("Loopback plug", "ok" if found else "na", "headphone + mic jack lage hain" if found else "no loopback plug")
 
 
-def graph(samples, path):
+def graph(samples, path, title=""):
     """samples = [(seconds, temp_c, ghz)] -> PNG with temperature (red) and GHz (blue)."""
     from PIL import Image, ImageDraw
     if len(samples) < 2:
@@ -57,6 +59,8 @@ def graph(samples, path):
         d.line([(40 + 820 * s[0] / end, 320 - 260 * s[col] / top) for s in samples], fill=color, width=3)
         d.text((40 + (col - 1) * 260, 15), "%s (max %.1f)" % (label, top), fill=color)
     d.line([(40, 40), (40, 320), (860, 320)], fill="black")
+    if title:
+        d.text((40, 340), title, fill="black")
     d.text((800, 335), "%d sec" % end, fill="black")
     im.save(path)
     return True
@@ -73,12 +77,13 @@ def cur_ghz():
     return sum(vals) / len(vals) if vals else 0.0
 
 
-def save_soak(samples, folder):
-    with open(os.path.join(folder, "soak.csv"), "w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(["sec", "temp_c", "ghz"])
-        w.writerows(samples)
-    graph(samples, os.path.join(folder, "soak.png"))
+def save_soak(samples, folder, title=""):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["sec", "temp_c", "ghz"])
+    w.writerows(samples)
+    safeio.write(os.path.join(folder, "soak.csv"), buf.getvalue())
+    graph(samples, os.path.join(folder, "soak.png"), title)
 
 
 def vkmark_result(code, text):
@@ -229,13 +234,13 @@ def sync(url, path):
 PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Fleet</title>
 <style>body{font-family:sans-serif}td,th{border:1px solid #999;padding:4px}table{border-collapse:collapse;display:block;overflow:auto}</style>
 <input id=q placeholder=Search><select id=m><option value="">All<option>laptop<option>desktop</select>
-<select id=s><option value="">All<option>Pass<option>Warn<option>Fail</select><div id=g></div><table id=t></table>
+<select id=s><option value="">All<option>Pass<option>Warn<option>Fail<option>Adhura</select><div id=g></div><table id=t></table>
 <script>const D=__DATA__,K=["date","mode","model","serial","score","status","soh","temp"];
 function draw(){const r=D.filter(x=>(!m.value||x.mode==m.value)&&(!s.value||x.status==s.value)&&JSON.stringify(x).toLowerCase().includes(q.value.toLowerCase()));
 t.textContent="";const h=t.insertRow();K.forEach(k=>h.insertCell().textContent=k);
-r.forEach(x=>{const row=t.insertRow();K.forEach(k=>row.insertCell().textContent=x[k]??"-")});
+r.forEach(x=>{const row=t.insertRow();K.forEach(k=>row.insertCell().textContent=x[k]??"N/A")});
 const bars=(title,v)=>"<p>"+title+'</p><svg width="300" height="80">'+v.slice(-30).map((n,i)=>'<rect x="'+i*10+'" y="'+(80-Math.min(+n||0,100)*.8)+'" width="8" height="'+Math.min(+n||0,100)*.8+'"/>').join("")+"</svg>";
-g.innerHTML=bars("Battery SoH %",r.map(x=>x.soh))+bars("Max temp C",r.map(x=>x.temp))+"<p>Pass rate: "+(r.length?Math.round(100*r.filter(x=>x.status=="Pass").length/r.length):0)+"%</p>"}
+g.innerHTML=bars("Battery SoH %",r.map(x=>x.soh))+bars("Max temp C",r.map(x=>x.temp).filter(v=>v!=null))+"<p>Pass rate: "+(r.length?Math.round(100*r.filter(x=>x.status=="Pass").length/r.length):0)+"%</p>"}
 q.oninput=m.onchange=s.onchange=draw;draw()</script>"""
 
 
@@ -254,7 +259,9 @@ def fleet(root):
                 temps = [float(r["temp_c"]) for r in csv.DictReader(fh)]
         rows.append({"date": meta.get("date"), "mode": meta.get("mode"), "model": meta.get("model"),
                      "serial": meta.get("serial"), "score": rep.get("score"),
-                     "status": {"Low": "Pass", "Medium": "Warn", "High": "Fail"}.get(x.get("risk"), "Warn"),
+                     "status": "Adhura" if rep.get("manual_complete") is False and rep.get("verdict") == "YES" else
+                     {"YES": "Pass", "NEG": "Warn", "NO": "Fail"}.get(rep.get("verdict"),
+                     {"Low": "Pass", "High": "Fail"}.get(x.get("risk"), "Warn")),
                      "soh": ((x.get("hardware") or {}).get("battery") or {}).get("soh_pct"),
                      "temp": max(temps) if temps else None})
     data = json.dumps(rows).replace("<", "\\u003c")

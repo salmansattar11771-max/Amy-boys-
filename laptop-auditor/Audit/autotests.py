@@ -182,6 +182,8 @@ def analyze_image(path):
         res.update(ok=False, note="picture is black (lens covered, shutter closed or camera dead)")
     elif std < 6:
         res.update(ok=False, note="picture is blank / one flat colour")
+    elif mean < 60 or sharp < 60:
+        res.update(ok=True, blurry=True, note="Low light / blurry: tasveer saaf nahi, khud dekhein")
     elif sharp < 15:
         res.update(ok=True, blurry=True, note="picture works but looks out of focus")
     else:

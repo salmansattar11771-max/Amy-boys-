@@ -1,0 +1,282 @@
+[
+
+{
+	"period": {
+		"duration": 45.283572,
+		"unit": "ms"
+	},
+	"frequency": {
+		"requested": 0.000000,
+		"actual": 0.000000,
+		"unit": "MHz"
+	},
+	"interrupts": {
+		"count": 0.000000,
+		"unit": "irq/s"
+	},
+	"rc6": {
+		"value": 100.000000,
+		"unit": "%"
+	},
+	"power": {
+		"GPU": 0.000000,
+		"Package": 2.785992,
+		"unit": "W"
+	},
+	"imc-bandwidth": {
+		"reads": 725.228619,
+		"writes": 180.356251,
+		"unit": "MiB/s"
+	},
+	"engines": {
+		"Render/3D": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"Blitter": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"Video": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"VideoEnhance": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		}
+	},
+	"clients": {}
+},
+{
+	"period": {
+		"duration": 1033.281722,
+		"unit": "ms"
+	},
+	"frequency": {
+		"requested": 0.967790,
+		"actual": 0.967790,
+		"unit": "MHz"
+	},
+	"interrupts": {
+		"count": 171.298878,
+		"unit": "irq/s"
+	},
+	"rc6": {
+		"value": 92.354950,
+		"unit": "%"
+	},
+	"power": {
+		"GPU": 0.025282,
+		"Package": 1.508274,
+		"unit": "W"
+	},
+	"imc-bandwidth": {
+		"reads": 605.410822,
+		"writes": 30.858416,
+		"unit": "MiB/s"
+	},
+	"engines": {
+		"Render/3D": {
+			"busy": 1.875056,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"Blitter": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"Video": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"VideoEnhance": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		}
+	},
+	"clients": {}
+},
+{
+	"period": {
+		"duration": 1062.190378,
+		"unit": "ms"
+	},
+	"frequency": {
+		"requested": 0.941451,
+		"actual": 0.941451,
+		"unit": "MHz"
+	},
+	"interrupts": {
+		"count": 174.168401,
+		"unit": "irq/s"
+	},
+	"rc6": {
+		"value": 90.996678,
+		"unit": "%"
+	},
+	"power": {
+		"GPU": 0.028443,
+		"Package": 1.332822,
+		"unit": "W"
+	},
+	"imc-bandwidth": {
+		"reads": 562.572257,
+		"writes": 43.059883,
+		"unit": "MiB/s"
+	},
+	"engines": {
+		"Render/3D": {
+			"busy": 2.259850,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"Blitter": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"Video": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"VideoEnhance": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		}
+	},
+	"clients": {}
+},
+{
+	"period": {
+		"duration": 1056.956449,
+		"unit": "ms"
+	},
+	"frequency": {
+		"requested": 0.000000,
+		"actual": 0.000000,
+		"unit": "MHz"
+	},
+	"interrupts": {
+		"count": 0.000000,
+		"unit": "irq/s"
+	},
+	"rc6": {
+		"value": 99.999997,
+		"unit": "%"
+	},
+	"power": {
+		"GPU": 0.000000,
+		"Package": 1.108610,
+		"unit": "W"
+	},
+	"imc-bandwidth": {
+		"reads": 337.862913,
+		"writes": 8.039706,
+		"unit": "MiB/s"
+	},
+	"engines": {
+		"Render/3D": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"Blitter": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"Video": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"VideoEnhance": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		}
+	},
+	"clients": {}
+},
+{
+	"period": {
+		"duration": 1057.471736,
+		"unit": "ms"
+	},
+	"frequency": {
+		"requested": 0.000000,
+		"actual": 0.000000,
+		"unit": "MHz"
+	},
+	"interrupts": {
+		"count": 0.000000,
+		"unit": "irq/s"
+	},
+	"rc6": {
+		"value": 99.999994,
+		"unit": "%"
+	},
+	"power": {
+		"GPU": 0.000000,
+		"Package": 1.102991,
+		"unit": "W"
+	},
+	"imc-bandwidth": {
+		"reads": 339.354438,
+		"writes": 8.235435,
+		"unit": "MiB/s"
+	},
+	"engines": {
+		"Render/3D": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"Blitter": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"Video": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		},
+		"VideoEnhance": {
+			"busy": 0.000000,
+			"sema": 0.000000,
+			"wait": 0.000000,
+			"unit": "%"
+		}
+	},
+	"clients": {}
+}

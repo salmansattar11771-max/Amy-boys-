@@ -5,6 +5,7 @@ import glob, json, os, re, shutil, tarfile, tempfile, time
 import batch2
 import offline_db
 import parsers
+import safeio
 import pro
 
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools")
@@ -22,8 +23,7 @@ def row(name, code, text, ok="data liya"):
 
 
 def save(folder, name, text):
-    with open(os.path.join(folder, name), "w", encoding="utf-8") as fh:
-        fh.write(text)
+    safeio.write(os.path.join(folder, name), text)
 
 
 def nvme_status(results):
@@ -35,10 +35,27 @@ def nvme_status(results):
         return "na", "smart-log parha nahi ja saka"
     bad = smart["critical_warning"] or smart["media_errors"] or (test or {}).get("failed")
     warn = smart["percent_used"] >= 90      # old log entries with no media errors are only listed
+    logged, benign = error_summary(results)
+    errors = logged if logged is not None else errors
+    warn = warn or (errors or 0) > 1000 and not benign
     detail = "%s fw %s: media %d, error log %s, self-test fail %s, used %d%%" % (
         ident.get("model", "?"), ident.get("firmware", "?"), smart["media_errors"],
         "?" if errors is None else errors, (test or {}).get("failed", "?"), smart["percent_used"])
+    if (errors or 0) > 1000:
+        detail += (" | INFO: sab darj entries 'Invalid Field in Command' hain (driver ka command, media error nahi)"
+                   if benign else " | ATTENTION: error log 1000 se zyada")
     return ("bad" if bad else "warn" if warn else "ok"), detail
+
+
+def error_summary(results):
+    """(total error log entries from SMART, True if every recorded entry is status code 0x02)."""
+    try:
+        total = json.loads(results.get("smart-log") or "{}").get("num_err_log_entries")
+        entries = json.loads(results.get("error-log") or "{}").get("errors") or []
+    except (ValueError, AttributeError):
+        return None, False
+    used = [e for e in entries if e.get("error_count")]
+    return total, bool(used) and all(int(e.get("status_field", 0)) & 0x7ff == 0x02 for e in used)
 
 
 def nvme_dump(folder):
@@ -62,21 +79,42 @@ def capture(folder, name, args, outfile, judge, timeout=300):
     code, text = pro.cmd(args, timeout)
     if code is None:
         return (name, "na", "tool nahi mila ya waqt khatam")
-    if text.strip():
-        save(folder, outfile, text)
     verdict = judge(text)
-    return (name,) + verdict if verdict else (name, "na", "output samajh nahi aaya (%s)" % outfile)
+    if outfile == "intel_gpu.json":
+        text = json_array(text)
+    save(folder, outfile, text if text.strip() else "EMPTY: exit code %s, stdout/stderr khali (%s)\n" % (code, " ".join(args)))
+    if verdict:
+        return (name,) + verdict
+    why = "khali output" if not text.strip() else text.strip().splitlines()[0][:90]
+    return (name, "na", "%s: exit code %s: %s" % (outfile, code, why))
+
+
+def json_array(text):
+    """timeout kills intel_gpu_top before it prints the closing bracket: keep only whole objects."""
+    decoder, pos, objs = json.JSONDecoder(), 0, []
+    while True:
+        pos = (text or "").find("{", pos)
+        if pos < 0:
+            break
+        try:
+            obj, pos = decoder.raw_decode(text, pos)
+        except ValueError:
+            break
+        objs.append(obj)
+    return json.dumps(objs, indent=1) if objs else text
 
 
 def j_fwupd(t):
     d = parsers.fwupd(t)
     if not d:
         return d
-    live = [f for f in d["failed"] if "linux kernel" in f.lower() or "lockdown" in f.lower()]
-    real = [f for f in d["failed"] if f not in live]
-    text = "HSI %s, %d/%d check fail: %s" % ("maloom nahi" if d["hsi"] is None else d["hsi"], len(real), d["total"], ", ".join(real[:4]))
-    if live:
-        text += " | live USB ki wajah se (hardware masla nahi): " + ", ".join(live)
+    live = [f for f in d["failed"] if "linux" in f.lower()]
+    absent = [f for f in d["failed"] if f in d.get("unsupported", [])]
+    real = [f for f in d["failed"] if f not in live and f not in absent]
+    text = "HSI:%s, %d/%d check fail" % ("?" if d["hsi"] is None else d["hsi"], len(d["failed"]), d["total"])
+    for label, names in (("laptop firmware", real), ("live USB ki wajah se", live), ("hardware me feature nahi", absent)):
+        if names:
+            text += " | %s: %s" % (label, ", ".join(names))
     return ("warn" if real or d["hsi"] == 0 else "ok", text)
 
 
@@ -106,8 +144,13 @@ def j_hwprobe(t):
 
 
 def edid_dump(folder):
-    paths = [p for p in glob.glob("/sys/class/drm/*/edid")]
-    rows = [capture(folder, "EDID decode", ["edid-decode", p], "edid.txt", j_edid) for p in paths]
+    paths = []
+    for p in sorted(glob.glob("/sys/class/drm/*/edid")):
+        with open(p, "rb") as fh:
+            if fh.read(1):            # disconnected connectors have an empty EDID
+                paths.append(p)
+    rows = [capture(folder, "EDID decode", ["edid-decode", p], "edid%s.txt" % ("" if i == 0 else i), j_edid)
+            for i, p in enumerate(paths)]
     good = [r for r in rows if r[1] != "na"]
     return good[0] if good else ("EDID decode", "na", "edid-decode ya screen data nahi")
 
@@ -161,7 +204,7 @@ def thermal_timeline(folder, count=15, gap=2.0):
     if not s or not s["max_temp"]:       # a clock without a temperature proves nothing
         return ("Thermal timeline", "na", "s-tui nahi mila ya sensor data nahi")
     if not os.path.exists(os.path.join(folder, "soak.csv")):
-        batch2.save_soak(samples, folder)
+        batch2.save_soak(samples, folder, "IDLE / NO_LOAD (%d sec): yeh stress test ka saboot NAHI" % samples[-1][0] if samples else "")
         open(os.path.join(folder, "soak_idle"), "w").close()
     return ("Thermal timeline", "warn" if s["throttled_samples"] else "ok", "IDLE / NO_LOAD (stress proof nahi): max %.0f C, %.2f-%.2f GHz, throttle samples %d" % (
         s["max_temp"], s["min_ghz"], s["max_ghz"], s["throttled_samples"]))

@@ -113,3 +113,10 @@ Apni `Jameel Noori Nastaleeq.ttf` (aur `...Kasheeda.ttf`) `Audit/fonts/` me rakh
 
 ## Manual + Auto
 - `bash manual.sh`: click wale PASS/FAIL test (alag report), phir auto audit aur uska nateeja window me.
+
+## Report verify karna
+
+    python3 Audit/verify.py Reports/<waqt>
+
+Reports/ folder share karte waqt: `Webcam_*.jpg` (aap ki tasveer) aur `Raw_Data.json` (serial numbers) na bhejein.
+USB nikalne se pehle laptop Shut Down karein.

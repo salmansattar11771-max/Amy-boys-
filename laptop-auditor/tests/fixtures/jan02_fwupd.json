@@ -1,0 +1,601 @@
+{
+  "SecurityAttributes": [
+    {
+      "AppstreamId": "org.fwupd.hsi.Fwupd.Plugins",
+      "Created": 1798855329,
+      "HsiResult": "not-tainted",
+      "HsiResultSuccess": "not-tainted",
+      "Name": "fwupd plugins",
+      "Summary": "Firmware Updater Verification",
+      "Description": "Firmware Updater Verification checks that software used for updating has not been tampered with.",
+      "Plugin": "core",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Fwupd.Plugins",
+      "Flags": [
+        "success",
+        "runtime-issue"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Kernel.Swap",
+      "Created": 1798855329,
+      "HsiResult": "not-enabled",
+      "HsiResultSuccess": "encrypted",
+      "Name": "Linux swap",
+      "Summary": "Linux Swap",
+      "Description": "Linux Kernel Swap temporarily saves information to disk as you work. If the information is not protected, it could be accessed by someone if they obtained the disk.",
+      "Plugin": "linux_swap",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Kernel.Swap",
+      "Flags": [
+        "success",
+        "runtime-issue"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Kernel.Lockdown",
+      "Created": 1798855329,
+      "HsiResult": "not-enabled",
+      "HsiResultSuccess": "enabled",
+      "Name": "Linux kernel lockdown",
+      "Summary": "Linux Kernel Lockdown",
+      "Description": "Linux Kernel Lockdown mode prevents administrator (root) accounts from accessing and changing critical parts of system software.",
+      "Plugin": "linux_lockdown",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Kernel.Lockdown",
+      "Flags": [
+        "runtime-issue",
+        "action-config-os"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Kernel.Tainted",
+      "Created": 1798855329,
+      "HsiResult": "tainted",
+      "HsiResultSuccess": "not-tainted",
+      "Name": "Linux kernel",
+      "Summary": "Linux Kernel Verification",
+      "Description": "Linux Kernel Verification makes sure that critical system software has not been tampered with. Using device drivers which are not provided with the system can prevent this security feature from working correctly.",
+      "Plugin": "linux_tainted",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Kernel.Tainted",
+      "Flags": [
+        "runtime-issue",
+        "action-config-os"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Uefi.Db",
+      "Created": 1798855329,
+      "HsiResult": "not-valid",
+      "HsiResultSuccess": "valid",
+      "Name": "UEFI db",
+      "Summary": "UEFI db",
+      "Description": "The UEFI db contains the list of valid certificates that can be used to authorize what EFI binaries are allowed to run.",
+      "Plugin": "uefi_db",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Uefi.Db",
+      "Flags": [
+        "runtime-issue",
+        "action-config-fw"
+      ],
+      "Guid": [
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Uefi.SecureBoot",
+      "Created": 1798855329,
+      "HsiResult": "not-enabled",
+      "HsiResultSuccess": "enabled",
+      "Name": "UEFI secure boot",
+      "Summary": "UEFI Secure Boot",
+      "Description": "UEFI Secure Boot prevents malicious software from being loaded when the device starts.",
+      "Plugin": "uefi_capsule",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Uefi.SecureBoot",
+      "BiosSettingTargetValue": "Enable",
+      "BiosSettingCurrentValue": "Disable",
+      "BiosSettingId": "com.thinklmi.SecureBoot",
+      "Flags": [
+        "runtime-issue",
+        "action-config-fw",
+        "can-fix",
+        "can-undo"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Bios.CapsuleUpdates",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "enabled",
+      "HsiResultSuccess": "enabled",
+      "Name": "BIOS firmware updates",
+      "Summary": "BIOS Firmware Updates",
+      "Description": "Enabling firmware updates for the BIOS allows fixing security issues.",
+      "Plugin": "uefi_esrt",
+      "Version": "1.9.6",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Bios.CapsuleUpdates",
+      "BiosSettingTargetValue": "Enable",
+      "BiosSettingCurrentValue": "Enable",
+      "BiosSettingId": "com.thinklmi.WindowsUEFIFirmwareUpdate",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Mei.ManufacturingMode",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "locked",
+      "HsiResultSuccess": "locked",
+      "Name": "csme11 manufacturing mode",
+      "Summary": "Intel Management Engine Manufacturing Mode",
+      "Description": "Manufacturing Mode is used when the device is manufactured and security features are not yet enabled.",
+      "Plugin": "intel_me_pci",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Mei.ManufacturingMode",
+      "Flags": [
+        "success"
+      ],
+      "kind": "csme11"
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Mei.OverrideStrap",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "locked",
+      "HsiResultSuccess": "locked",
+      "Name": "csme11 override",
+      "Summary": "Intel Management Engine Override",
+      "Description": "Intel Management Engine Override disables checks for device software tampering.",
+      "Plugin": "intel_me_pci",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Mei.OverrideStrap",
+      "Flags": [
+        "success"
+      ],
+      "kind": "csme11"
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.PlatformDebugEnabled",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "not-enabled",
+      "HsiResultSuccess": "not-enabled",
+      "Name": "Platform debugging",
+      "Summary": "Platform Debugging",
+      "Description": "Platform Debugging allows device security features to be disabled. This should only be used by hardware manufacturers.",
+      "Plugin": "msr",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.PlatformDebugEnabled",
+      "Flags": [
+        "success"
+      ],
+      "Guid": [
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Spi.Bioswe",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "not-enabled",
+      "HsiResultSuccess": "not-enabled",
+      "Name": "SPI write",
+      "Summary": "Firmware Write Protection",
+      "Description": "Firmware Write Protection protects device firmware memory from being tampered with.",
+      "Plugin": "pci_bcr",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Spi.Bioswe",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Spi.Ble",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "enabled",
+      "HsiResultSuccess": "enabled",
+      "Name": "SPI lock",
+      "Summary": "Firmware Write Protection Lock",
+      "Description": "Firmware Write Protection protects device firmware memory from being tampered with.",
+      "Plugin": "pci_bcr",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Spi.Ble",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Spi.SmmBwp",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "locked",
+      "HsiResultSuccess": "locked",
+      "Name": "SPI BIOS region",
+      "Summary": "Firmware BIOS Region",
+      "Description": "Firmware BIOS Region protects device firmware memory from being tampered with.",
+      "Plugin": "pci_bcr",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Spi.SmmBwp",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.SupportedCpu",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "valid",
+      "HsiResultSuccess": "valid",
+      "Name": "Supported CPU",
+      "Summary": "Processor Security Checks",
+      "Description": "Each system should have tests to ensure firmware security.",
+      "Plugin": "core",
+      "Version": "1.8.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.SupportedCpu",
+      "Flags": [
+        "success",
+        "action-contact-oem"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Tpm.EmptyPcr",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "valid",
+      "HsiResultSuccess": "valid",
+      "Name": "TPM empty PCRs",
+      "Summary": "TPM Platform Configuration",
+      "Description": "The TPM (Trusted Platform Module) Platform Configuration is used to check whether the device start process has been modified.",
+      "Plugin": "tpm",
+      "Version": "1.7.2",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Tpm.EmptyPcr",
+      "Flags": [
+        "success"
+      ],
+      "Guid": [
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Tpm.Version20",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "found",
+      "HsiResultSuccess": "found",
+      "Name": "TPM v2.0",
+      "Summary": "TPM v2.0",
+      "Description": "TPM (Trusted Platform Module) is a computer chip that detects when hardware components have been tampered with.",
+      "Plugin": "tpm",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Tpm.Version20",
+      "Flags": [
+        "success"
+      ],
+      "Guid": [
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Uefi.BootserviceVars",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "locked",
+      "HsiResultSuccess": "locked",
+      "Name": "UEFI bootservice variables",
+      "Summary": "UEFI Bootservice Variables",
+      "Description": "UEFI boot service variables should not be readable from runtime mode.",
+      "Plugin": "uefi_capsule",
+      "Version": "1.9.3",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Uefi.BootserviceVars",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Uefi.Pk",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "valid",
+      "HsiResultSuccess": "valid",
+      "Name": "UEFI platform key",
+      "Summary": "UEFI Platform Key",
+      "Description": "The UEFI Platform Key is used to determine if device software comes from a trusted source.",
+      "Plugin": "uefi_pk",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Uefi.Pk",
+      "Flags": [
+        "success"
+      ],
+      "Guid": [
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Mei.Version",
+      "Created": 1798855329,
+      "HsiLevel": 1,
+      "HsiResult": "not-valid",
+      "HsiResultSuccess": "valid",
+      "Name": "csme11 v11.8.55.3510",
+      "Summary": "Intel Management Engine Version",
+      "Description": "The Intel Management Engine controls device components and needs to have a recent version to avoid security issues.",
+      "Plugin": "intel_me_pci",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Mei.Version",
+      "Flags": [
+        "action-contact-oem"
+      ],
+      "kind": "csme11",
+      "version": "11.8.55.3510"
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Bios.RollbackProtection",
+      "Created": 1798855329,
+      "HsiLevel": 2,
+      "HsiResult": "enabled",
+      "HsiResultSuccess": "enabled",
+      "Name": "BIOS rollback protection",
+      "Summary": "BIOS Rollback Protection",
+      "Description": "Rollback Protection prevents device software from being downgraded to an older version that has security problems.",
+      "Plugin": "lenovo_thinklmi",
+      "Version": "1.8.8",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Bios.RollbackProtection",
+      "BiosSettingTargetValue": "Enable",
+      "BiosSettingCurrentValue": "Enable",
+      "BiosSettingId": "com.thinklmi.SecureRollBackPrevention",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.IntelBootguard.Acm",
+      "Created": 1798855329,
+      "HsiLevel": 2,
+      "HsiResult": "valid",
+      "HsiResultSuccess": "valid",
+      "Name": "Intel BootGuard ACM protected",
+      "Summary": "Intel BootGuard ACM Protected",
+      "Description": "Intel BootGuard prevents unauthorized device software from operating when the device is started.",
+      "Plugin": "intel_me_pci",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.IntelBootguard.Acm",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.IntelBootguard.Enabled",
+      "Created": 1798855329,
+      "HsiLevel": 2,
+      "HsiResult": "enabled",
+      "HsiResultSuccess": "enabled",
+      "Name": "Intel BootGuard",
+      "Summary": "Intel BootGuard",
+      "Description": "Intel BootGuard prevents unauthorized device software from operating when the device is started.",
+      "Plugin": "intel_me_pci",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.IntelBootguard.Enabled",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.IntelBootguard.Otp",
+      "Created": 1798855329,
+      "HsiLevel": 2,
+      "HsiResult": "valid",
+      "HsiResultSuccess": "valid",
+      "Name": "Intel BootGuard OTP fuse",
+      "Summary": "Intel BootGuard Fuse",
+      "Description": "Intel BootGuard prevents unauthorized device software from operating when the device is started.",
+      "Plugin": "intel_me_pci",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.IntelBootguard.Otp",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.IntelBootguard.Verified",
+      "Created": 1798855329,
+      "HsiLevel": 2,
+      "HsiResult": "valid",
+      "HsiResultSuccess": "valid",
+      "Name": "Intel BootGuard verified boot",
+      "Summary": "Intel BootGuard Verified Boot",
+      "Description": "Intel BootGuard prevents unauthorized device software from operating when the device is started.",
+      "Plugin": "intel_me_pci",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.IntelBootguard.Verified",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Iommu",
+      "Created": 1798855329,
+      "HsiLevel": 2,
+      "HsiResult": "enabled",
+      "HsiResultSuccess": "enabled",
+      "Name": "IOMMU",
+      "Summary": "IOMMU Protection",
+      "Description": "IOMMU Protection prevents connected devices from accessing unauthorized parts of system memory.",
+      "Plugin": "iommu",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Iommu",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.PlatformDebugLocked",
+      "Created": 1798855329,
+      "HsiLevel": 2,
+      "HsiResult": "locked",
+      "HsiResultSuccess": "locked",
+      "Name": "Platform debugging",
+      "Summary": "Platform Debugging",
+      "Description": "Platform Debugging allows device security features to be disabled. This should only be used by hardware manufacturers.",
+      "Plugin": "msr",
+      "Version": "1.8.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.PlatformDebugLocked",
+      "Flags": [
+        "success"
+      ],
+      "Guid": [
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Tpm.ReconstructionPcr0",
+      "Created": 1798855329,
+      "HsiLevel": 2,
+      "HsiResult": "valid",
+      "HsiResultSuccess": "valid",
+      "Name": "TPM PCR0 reconstruction",
+      "Summary": "TPM Reconstruction",
+      "Description": "The TPM (Trusted Platform Module) Reconstruction is used to check whether the device start process has been modified.",
+      "Plugin": "tpm",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Tpm.ReconstructionPcr0",
+      "Flags": [
+        "success"
+      ],
+      "Guid": [
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.IntelBootguard.Policy",
+      "Created": 1798855329,
+      "HsiLevel": 3,
+      "HsiResult": "valid",
+      "HsiResultSuccess": "valid",
+      "Name": "Intel BootGuard error policy",
+      "Summary": "Intel BootGuard Error Policy",
+      "Description": "Intel BootGuard Error Policy ensures the device does not continue to start if its device software has been tampered with.",
+      "Plugin": "intel_me_pci",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.IntelBootguard.Policy",
+      "Flags": [
+        "success"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Cet.Enabled",
+      "Created": 1798855329,
+      "HsiLevel": 3,
+      "HsiResult": "not-supported",
+      "HsiResultSuccess": "supported",
+      "Name": "CET Platform",
+      "Summary": "Control-flow Enforcement Technology",
+      "Description": "Control-Flow Enforcement Technology detects and prevents certain methods for running malicious software on the device.",
+      "Plugin": "cpu",
+      "Version": "2.0.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Cet.Enabled",
+      "Guid": [
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.PrebootDma",
+      "Created": 1798855329,
+      "HsiLevel": 3,
+      "HsiResult": "not-enabled",
+      "HsiResultSuccess": "enabled",
+      "Name": "Pre-boot DMA protection",
+      "Summary": "Pre-boot DMA Protection",
+      "Description": "Pre-boot DMA protection prevents devices from accessing system memory after being connected to the computer.",
+      "Plugin": "acpi_dmar",
+      "Version": "1.8.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.PrebootDma",
+      "Flags": [
+        "action-contact-oem",
+        "action-config-fw"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.SuspendToIdle",
+      "Created": 1798855329,
+      "HsiLevel": 3,
+      "HsiResult": "not-enabled",
+      "HsiResultSuccess": "enabled",
+      "Name": "Suspend-to-idle",
+      "Summary": "Suspend To Idle",
+      "Description": "Suspend to Idle allows the device to quickly go to sleep in order to save power. While the device has been suspended, its memory could be physically removed and its information accessed.",
+      "Plugin": "acpi_facp",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.SuspendToIdle",
+      "Flags": [
+        "action-config-fw",
+        "action-config-os"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.SuspendToRam",
+      "Created": 1798855329,
+      "HsiLevel": 3,
+      "HsiResult": "enabled",
+      "HsiResultSuccess": "not-enabled",
+      "Name": "Suspend-to-ram",
+      "Summary": "Suspend To RAM",
+      "Description": "Suspend to RAM allows the device to quickly go to sleep in order to save power. While the device has been suspended, its memory could be physically removed and its information accessed.",
+      "Plugin": "linux_sleep",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.SuspendToRam",
+      "Flags": [
+        "action-config-fw",
+        "action-config-os"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.Smap",
+      "Created": 1798855329,
+      "HsiLevel": 4,
+      "HsiResult": "enabled",
+      "HsiResultSuccess": "enabled",
+      "Name": "SMAP",
+      "Summary": "Supervisor Mode Access Prevention",
+      "Description": "Supervisor Mode Access Prevention ensures critical parts of device memory are not accessed by less secure programs.",
+      "Plugin": "cpu",
+      "Version": "2.0.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.Smap",
+      "Flags": [
+        "success"
+      ],
+      "Guid": [
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6"
+      ]
+    },
+    {
+      "AppstreamId": "org.fwupd.hsi.EncryptedRam",
+      "Created": 1798855329,
+      "HsiLevel": 4,
+      "HsiResult": "not-supported",
+      "HsiResultSuccess": "enabled",
+      "Name": "Encrypted RAM",
+      "Summary": "Encrypted RAM",
+      "Description": "Encrypted RAM makes it impossible for information that is stored in device memory to be read if the memory chip is removed and accessed.",
+      "Plugin": "cpu",
+      "Version": "1.5.0",
+      "Uri": "https://fwupd.github.io/libfwupdplugin/hsi.html#org.fwupd.hsi.EncryptedRam",
+      "Guid": [
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6",
+        "1a2b3c4d-1111-2222-3333-a1b2c3d4e5f6"
+      ]
+    }
+  ]
+}

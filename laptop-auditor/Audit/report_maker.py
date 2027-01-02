@@ -55,7 +55,8 @@ def build_qr_payload(d):
     lines = ["GHAZI & LUQMAN %s AUDIT" % m.get("mode", "laptop").upper(), "Model: %s %s" % (m["manufacturer"], m["model"]),
              "Serial: %s" % m["serial"], "Date: %s" % m["date"],
              "Score: %s" % ("%s/100" % d["score"] if d["score"] is not None else "n/a"),
-             "Verdict: %s" % VERDICT_EN[d["verdict"]], "Issues:"]
+             "Verdict: %s%s" % (VERDICT_EN[d["verdict"]], " - ADHURA/PARTIAL (coverage %s%%, manual %s)" % (
+                 d.get("coverage_pct"), d.get("manual_status")) if d.get("partial") else ""), "Issues:"]
     n = 0
     for f in d["findings"]:
         if f["status"] in ("bad", "warn") and n < 12:

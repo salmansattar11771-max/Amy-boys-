@@ -130,6 +130,25 @@ def load_manual(folder):
         return None
 
 
+def selftest_from_nvme(report, folder):
+    """smartctl may still say 'in progress': the NVMe self-test log holds the finished results."""
+    try:
+        with open(os.path.join(folder, "nvme_deep.json"), encoding="utf-8") as fh:
+            drives = json.load(fh)
+        runs = [r["Self test result"] for d in drives.values()
+                for r in json.loads(d["self-test-log"])["List of Valid Reports"] if r.get("Self test result") != 15]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return
+    if not runs:
+        return
+    status = "ok" if all(r == 0 for r in runs) else "warn"
+    for f in report.get("findings", []):
+        if f["key"] == "selftest":
+            f.update(status=status, detail="NVMe self-test log: %d test, %d pass" % (len(runs), runs.count(0)),
+                     status_label=audit.STATUS_LABEL[status], status_plain=audit.STATUS_PLAIN[status],
+                     risk=audit.RISK_LABEL[status])
+
+
 def unify(report, raw, rows, checks):
     """ONE decision from automatic results + manual checks. Safe to run again on the same report."""
     auto = report.setdefault("auto", {k: report.get(k) for k in ("score", "verdict", "reason", "coverage", "value_lines")})
@@ -173,7 +192,14 @@ def unify(report, raw, rows, checks):
     coverage = auto["coverage"]
     if checks is not None and coverage is not None and items:
         coverage = round(coverage * (0.7 + 0.3 * done / len(items)))
-    report.update(score=score, verdict=verdict, verdict_text=text, reason=reason, findings=findings,
+    manual_status = "NOT_RUN" if checks is None else "INCOMPLETE" if incomplete else "COMPLETE"
+    partial = manual_status != "COMPLETE" or (coverage or 0) < 90
+    if partial and "ADHURA" not in text:
+        text += " - ADHURA (coverage %s%%)" % coverage
+    issues = ["%s: %s" % (f["purza"], f.get("short") or f["status"]) for f in findings if f["status"] in ("warn", "bad")]
+    report.update(auto_score=auto["score"], coverage_pct=coverage, final_status=verdict, risk_level=level,
+                  price_cut_guidance=lines, issues_list=issues, manual_status=manual_status, partial=partial,
+                  score=score, verdict=verdict, verdict_text=text, reason=reason, findings=findings,
                   value_lines=lines, coverage=coverage, manual_complete=checks is not None and not incomplete)
     if checks is not None:
         report["manual_lines"] = ["%s: %s%s" % (i["name"], i["status"], " (%s)" % i["note"] if i.get("note") else "")
@@ -194,12 +220,14 @@ def apply(folder, rows, keydir, use_ai=True):
     checks = load_manual(folder)
     report["crash_dumps"] = raw.get("os_minidumps") or 0
     report["unsafe_shutdowns"] = (audit.parse_all(raw).get("ssd") or {}).get("unsafe") or 0
+    selftest_from_nvme(report, folder)
     level, why = unify(report, raw, rows, checks)
     hw = hardware(raw)
     meta = report.get("meta", {})
     core = {"serial": meta.get("serial"), "model": meta.get("model"), "date": meta.get("date"),
             "score": report.get("score"), "verdict": report.get("verdict"), "risk": level, "soh": hw["battery"]["soh_pct"],
-            "sha256": (report.get("raw_sha256") or "")[:32]}
+            "sha256": (report.get("raw_sha256") or "")[:32], "coverage": report.get("coverage_pct"),
+            "manual": report.get("manual_status")}
     payload = signed_payload(core, keydir)
     qr = None
     if payload:
@@ -212,7 +240,7 @@ def apply(folder, rows, keydir, use_ai=True):
         with open(os.path.join(keydir, "shop_public.pem"), "rb") as fh:
             core["key_fingerprint"] = hashlib.sha256(fh.read()).hexdigest()[:16]
     text = ai_text(level, why) if use_ai else None
-    report["extras"] = {"rows": rows, "risk": level, "reasons": why, "advice": "DATA KAM: faisla nahi" if report.get("verdict") == "NA" else ADVICE[level],
+    report["extras"] = {"rows": rows, "risk": level, "reasons": why, "advice": "DATA KAM: faisla nahi" if report.get("verdict") == "NA" else ADVICE[level] + (" - ADHURA (poori jaanch nahi)" if report.get("partial") else ""),
                         "manual": MANUAL if not checks else "Manual: %(done)d/%(total)d | PASS: %(pass)d | FAIL: %(fail)d | NOT_TESTED/SKIP: %(skipped)d" % checks["counts"],
                         "ai": text, "hardware": hw, "signed_qr": bool(qr), "fingerprint": core.get("key_fingerprint")}
     with open(os.path.join(folder, "report.json"), "w", encoding="utf-8") as fh:
